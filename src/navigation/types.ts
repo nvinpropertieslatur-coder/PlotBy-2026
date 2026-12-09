@@ -11,6 +11,6 @@ export type RootStackParamList = {
  Payment: { planId: SubscriptionPlanId };
  SignIn: { returnTo?: PropertyReturnTarget } | undefined;
  OTP: { mobileNumber: string; returnTo?: PropertyReturnTarget };
- PropertyDetails: { propertyId: string; source?: 'home' | 'profile'; plot?: any; property?: any };
+ PropertyDetails: { propertyId: string; source?: 'home' | 'profile'; sourceTable?: string; plot?: any; property?: any };
  PropertyFilters: { filters?: Record<string, unknown>; candidates?: readonly any[] } | undefined;
 };

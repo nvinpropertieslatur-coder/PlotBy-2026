@@ -1,7 +1,7 @@
 export class PropertyAccessError extends Error {
   constructor(code) {
     super(code === 'AUTH_REQUIRED'
-      ? 'This saved account property is available only after signing in.'
+      ? 'Please sign in with your Supabase account before adding or managing a property.'
       : 'Your account property storage needs an owner column before it can be used.');
     this.name = 'PropertyAccessError';
     this.code = code;

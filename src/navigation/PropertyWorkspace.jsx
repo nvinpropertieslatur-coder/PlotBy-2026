@@ -23,6 +23,7 @@ export default function PropertyWorkspace({ navigation }) {
         navigation.navigate('PropertyDetails', {
           propertyId: String(property.id),
           source: 'profile',
+          sourceTable: property.source_table,
         })
       }
 
@@ -30,7 +31,9 @@ export default function PropertyWorkspace({ navigation }) {
         navigation.navigate('AddProperty', {
           property,
           propertyType:
-            property.property_type || property.type || 'plot',
+            property.source_table === 'agricultural_properties'
+              ? 'agriculturalLand'
+              : 'plot',
         })
       }
 

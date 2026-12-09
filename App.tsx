@@ -6,6 +6,10 @@ import { AppState, Platform } from 'react-native';
 import { supabase } from './src/lib/supabase';
 export default function App() {
  useEffect(() => {
+  void supabase.auth.getSession().then(({ data, error }) => {
+   if (error) console.error('[Auth] Session restoration failed:', { code: error.code, message: error.message });
+   else console.info('[Auth] Session restored on launch:', { available: !!data.session, userId: data.session?.user?.id || null });
+  });
   if (Platform.OS === 'web') return;
   if (AppState.currentState === 'active') supabase.auth.startAutoRefresh();
   const subscription = AppState.addEventListener('change', state => {

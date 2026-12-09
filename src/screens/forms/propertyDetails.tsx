@@ -39,6 +39,18 @@ export default function PropertyDetailsStep({
       discountType: "percentage",
     });
 
+    const updateDimension = (key, rawValue) => {
+      const value = rawValue.replace(/[^0-9.]/g, "");
+      const next = { ...data, [key]: value };
+      const length = Number(key === "length" ? value : data.length);
+      const width = Number(key === "width" ? value : data.width);
+      if (length > 0 && width > 0) {
+        next.acres = String(Math.round((length * width / 43560) * 10000) / 10000);
+        next.gunta = "";
+      }
+      onChange(next);
+    };
+
     const choices = (key, values) => (
       <View
         style={{
@@ -122,6 +134,21 @@ export default function PropertyDetailsStep({
           </View>
           <Text style={styles.sectionTitle}>Sheti Details</Text>
         </View>
+
+        {field("Property title*", "title", "Enter agricultural property title")}
+
+        <Text style={styles.label}>Optional land dimensions</Text>
+        <View style={styles.areaRow}>
+          <View style={styles.areaInput}>
+            <TextInput style={styles.areaTextInput} placeholder="Length" placeholderTextColor="#666" keyboardType="decimal-pad" value={data.length || ""} onChangeText={(value) => updateDimension("length", value)} />
+            <Text style={styles.ft}>ft</Text>
+          </View>
+          <View style={styles.areaInput}>
+            <TextInput style={styles.areaTextInput} placeholder="Width" placeholderTextColor="#666" keyboardType="decimal-pad" value={data.width || ""} onChangeText={(value) => updateDimension("width", value)} />
+            <Text style={styles.ft}>ft</Text>
+          </View>
+        </View>
+        {Number(data.length) > 0 && Number(data.width) > 0 && <Text style={{ color: '#8CFF32', marginBottom: 16 }}>Dimension area: {(Number(data.length) * Number(data.width)).toLocaleString('en-IN')} sq.ft.</Text>}
 
         <Text style={styles.label}>Road Access</Text>
         {choices("roadType", ["Samaik", "Kachha Road", "Dambari"])}

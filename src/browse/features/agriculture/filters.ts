@@ -58,6 +58,8 @@ export function validRange(range: Range) {
 }
 
 export function perAcreRate(record: PropertyRecord) {
+  const perUnit = numberField(record.rate_per_unit);
+  if (perUnit !== undefined && normalize(record.area_unit) === 'acre') return perUnit;
   const rate = numberField(record.rate_per_sqft);
   if (rate === undefined) return undefined;
   return numberField(rate * areaFactors.Acre);
@@ -105,7 +107,8 @@ export function matchesAgriculture(record: PropertyRecord, filters: AgricultureF
   const query = normalize(filters.query);
   const details = agricultureDetails(record.agriculture_details);
   const center = coordinateCenter(filters) ?? filters.nearby;
-  const area = numberField(record.total_area);
+  const storedArea = numberField(record.total_area);
+  const area = storedArea === undefined ? undefined : normalize(record.area_unit) === 'acre' ? storedArea * areaFactors.Acre : storedArea;
   const contains = (value: string, search: string) => normalize(value).includes(normalize(search));
   return (!query || [record.address, record.city, record.pincode].some(value => normalize(value).includes(query))) &&
     (!normalize(filters.city) || normalize(record.city) === normalize(filters.city)) &&

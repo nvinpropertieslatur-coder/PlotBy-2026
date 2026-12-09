@@ -11,13 +11,17 @@ export function propertyToPlot(record: PropertyRecord, options?: { allowMissingC
  const facing = Array.isArray(record.facing) ? record.facing.filter((item): item is string => typeof item === 'string') : [];
  const images = Array.isArray(record.images) ? record.images.filter((item): item is string => typeof item === 'string') : [];
  const status = record.status;
- return { id: String(record.id), cityId: text(record.city).trim().toLowerCase().replace(/\s+/g, '-'), latitude: latitude ?? NaN, longitude: longitude ?? NaN,
- areaSqft: numeric(record.total_area) ?? 0, ratePerSqft: numeric(record.rate_per_sqft) ?? 0,
+ const agriculture = text(record.property_type) === 'agriculturalLand' || text(record.source_table) === 'agricultural_properties';
+ const storedArea = numeric(record.total_area) ?? 0;
+ const areaSqft = agriculture && text(record.area_unit).toLowerCase() === 'acre' ? storedArea * 43560 : storedArea;
+ const ratePerSqft = agriculture ? (numeric(record.rate_per_unit) ?? 0) / 43560 : numeric(record.rate_per_sqft) ?? 0;
+ return { ...record, id: String(record.id), cityId: text(record.city).trim().toLowerCase().replace(/\s+/g, '-'), latitude: latitude ?? NaN, longitude: longitude ?? NaN,
+ areaSqft, ratePerSqft,
  finalAmount: numeric(record.total_amount), length: numeric(record.length), width: numeric(record.width),
  address: text(record.address), town: text(record.city), pincode: text(record.pincode), facing,
- primaryFacing: facing[0], imageUris: images, photoUri: images[0], contactName: text(record.agent_full_name),
- contactNumber: text(record.agent_contact_number), description: text(record.description),
- verified: record.verified === true || record.approved === true || record.status === 'verified',
+ primaryFacing: facing[0], imageUris: images, photoUri: images[0], contactName: text(record.agent_full_name) || text(record.contact_name),
+ contactNumber: text(record.agent_contact_number) || text(record.contact_number), description: text(record.description),
+ verified: record.verified === true || record.approved === true || record.status === 'verified' || record.verification_status === 'verified',
  reraRegistered: record.maha_rera_registered === true,
  propertyType: text(record.property_type) || text(record.type) || 'Property',
  landDetails: record.land_details && typeof record.land_details === 'object' ? record.land_details as Record<string, unknown> : undefined,

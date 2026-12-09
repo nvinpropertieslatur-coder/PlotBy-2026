@@ -1,110 +1,178 @@
-import { supabase } from '../lib/supabase';
-import { guestPropertyStore, isGuestPropertyId } from './guestPropertyStore';
-import { isMissingOwnerColumn, PropertyAccessError, resolvePropertyOwnerColumn } from './propertyAccess';
+import { supabase, supabaseRuntime } from '../lib/supabase';
+import { PropertyAccessError } from './propertyAccess';
 
-export const propertyOwnerColumn = process.env.EXPO_PUBLIC_PROPERTY_OWNER_COLUMN?.trim() || 'user_id';
-const ownerColumn = () => resolvePropertyOwnerColumn(propertyOwnerColumn);
-const checkedError = error => {
-  if (isMissingOwnerColumn(error, propertyOwnerColumn)) throw new PropertyAccessError('OWNERSHIP_REQUIRED');
+export const propertyOwnerColumn = 'user_id';
+export const REGULAR_TABLE = 'properties';
+export const AGRICULTURE_TABLE = 'agricultural_properties';
+
+const isAgricultureType = value => String(value || '').replace(/[\s_-]/g, '').toLowerCase() === 'agriculturalland';
+const tableFor = ({ propertyType, sourceTable } = {}) => sourceTable === AGRICULTURE_TABLE || isAgricultureType(propertyType) ? AGRICULTURE_TABLE : REGULAR_TABLE;
+const ownerColumnFor = table => table === AGRICULTURE_TABLE ? 'created_by' : propertyOwnerColumn;
+const MAX_READ_RETRIES = 2;
+const RETRY_DELAY_MS = 500;
+const isNetworkError = error => /fetch failed|network request failed|unknownhost|unable to resolve host|enotfound|timed out|timeout|failed to fetch/i.test(String(error?.message || error));
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const withSource = (rows, table) => (rows || []).map(row => ({
+  ...row,
+  source_table: table,
+  property_type: table === AGRICULTURE_TABLE ? 'agriculturalLand' : (row.property_type || 'plot'),
+  status: table === AGRICULTURE_TABLE ? (row.verification_status || 'pending') : row.status,
+}));
+
+function throwDatabaseError(error, table) {
+  if (error?.code === '42P01') throw new Error(`The ${table} table is missing. Run database/migrations/20261105_shared_properties_and_agriculture.sql in Supabase.`);
+  if (error?.code === '42501') throw new Error(`Supabase denied access to ${table}. Apply the shared authenticated RLS policies and sign in again.`);
+  if (error?.code === 'PGRST204') throw new Error(`${error.message}. Run database/migrations/20261105_sync_property_form_schemas.sql in Supabase SQL Editor, then retry.`);
   throw error;
-};
-
-/** No session is normal. A failed verification of an existing session is NOT guest mode. */
-export async function getCurrentPropertyUser() {
-  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError) throw sessionError;
-  if (!session) return null;
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error) throw error;
-  if (!user) throw new PropertyAccessError('AUTH_REQUIRED');
-  return user;
 }
+
+export async function getCurrentPropertySession() {
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) {
+    console.error('[Auth] Unable to restore Supabase session:', { code: sessionError.code, message: sessionError.message });
+    throw sessionError;
+  }
+  console.info('[Auth] Supabase session availability:', { available: !!session, userId: session?.user?.id || null });
+  return session || null;
+}
+
+export async function getCurrentPropertyUser() {
+  const session = await getCurrentPropertySession();
+  return session?.user || null;
+}
+
 export async function requirePropertyUser() {
   const user = await getCurrentPropertyUser();
   if (!user) throw new PropertyAccessError('AUTH_REQUIRED');
   return user;
 }
+
 export async function checkPropertyOwnership() {
-  const { error } = await supabase.from('properties').select(ownerColumn()).limit(0);
-  if (error) checkedError(error);
+  await requirePropertyUser();
+  await Promise.all([REGULAR_TABLE, AGRICULTURE_TABLE].map(async table => {
+    const { error } = await supabase.from(table).select(ownerColumnFor(table)).limit(0);
+    if (error) throwDatabaseError(error, table);
+  }));
 }
+
 async function checkSameAccount(user) {
   const { data: { session }, error } = await supabase.auth.getSession();
   if (error) throw error;
   if (session?.user?.id !== user.id) throw new Error('The active account changed. Please retry in the current workspace.');
 }
 
-export async function getPropertyWorkspace() {
-  const user = await getCurrentPropertyUser();
-  if (!user) return { mode: 'guest', userId: null, properties: await guestPropertyStore.getProperties() };
-  const { data, error } = await supabase.from('properties').select('*').filter(ownerColumn(), 'eq', user.id);
-  if (error) checkedError(error);
-  await checkSameAccount(user);
-  return { mode: 'authenticated', userId: user.id, properties: data || [] };
+async function selectRows(table, configure = query => query) {
+  let data;
+  let error;
+  for (let attempt = 0; attempt <= MAX_READ_RETRIES; attempt += 1) {
+    ({ data, error } = await configure(supabase.from(table).select('*')));
+    if (!error || !isNetworkError(error) || attempt === MAX_READ_RETRIES) break;
+    await wait(RETRY_DELAY_MS * (attempt + 1));
+  }
+  if (error) {
+    console.error(`[Properties] Supabase SELECT failed for ${table}:`, { code: error.code, message: error.message });
+    if (isNetworkError(error)) throw new Error(`Unable to connect to Supabase while loading ${table}. Check your network or Supabase project URL, then tap Retry.`);
+    throwDatabaseError(error, table);
+  }
+  console.info(`[Properties] Supabase returned ${(data || []).length} record(s) from ${table}.`);
+  return withSource(data, table);
 }
-export async function getMyProperties() { return (await getPropertyWorkspace()).properties; }
 
-// Map browsing reads the public, location-only projection. Property management
-// continues to use the owner-filtered properties table above.
 export async function getProperties() {
-  const { data, error } = await supabase.from('public_property_locations').select('*');
-  if (error) throw error;
-  const rows = data || [];
-  return rows.filter((row) => {
-    const status = typeof row.status === 'string' ? row.status.toLowerCase() : '';
-    const deleted = row.deleted === true || row.is_deleted === true || row.archived === true || row.is_archived === true;
-    return !deleted && !['archived', 'deleted', 'inactive', 'draft'].includes(status);
+  const [regularResult, agricultureResult] = await Promise.allSettled([selectRows(REGULAR_TABLE), selectRows(AGRICULTURE_TABLE)]);
+  if (regularResult.status === 'rejected' && agricultureResult.status === 'rejected') {
+    throw regularResult.reason || agricultureResult.reason;
+  }
+  const regular = regularResult.status === 'fulfilled' ? regularResult.value : [];
+  const agriculture = agricultureResult.status === 'fulfilled' ? agricultureResult.value : [];
+  if (regularResult.status === 'rejected') {
+    console.error('[Properties] Regular listings are unavailable; agriculture listings will still be shown:', regularResult.reason?.message || regularResult.reason);
+  }
+  if (agricultureResult.status === 'rejected') {
+    console.error('[Properties] Agriculture listings are unavailable; regular listings will still be shown:', agricultureResult.reason?.message || agricultureResult.reason);
+  }
+  console.info(`[Properties] Combined shared results: ${regular.length} regular, ${agriculture.length} agriculture.`);
+  return [...regular, ...agriculture].filter(row => {
+    const status = String(row.status || '').toLowerCase();
+    return row.archived !== true && row.is_archived !== true && !['archived', 'deleted', 'inactive', 'draft'].includes(status);
   });
 }
 
-function writableData(data) {
-  const result = { ...data };
-  for (const key of ['id', 'created_at', 'updated_at', 'storage_mode', 'user_id', 'owner_id', propertyOwnerColumn, 'status', 'verified', 'approved']) delete result[key];
-  return result;
-}
-export async function saveProperty(data, { propertyId, propertyType } = {}) {
+export async function getPropertyWorkspace() {
   const user = await getCurrentPropertyUser();
-  const payload = writableData(data);
   if (!user) {
-    if (propertyId && !isGuestPropertyId(propertyId)) throw new PropertyAccessError('AUTH_REQUIRED');
-    return { mode: 'guest', property: await guestPropertyStore.saveProperty({ ...payload, type: propertyType || 'plot' }, propertyId) };
+    const [regular, agriculture] = await Promise.all([selectRows(REGULAR_TABLE), selectRows(AGRICULTURE_TABLE)]);
+    return { mode: 'anonymous-database', userId: null, properties: [...regular, ...agriculture] };
   }
-  if (propertyId && isGuestPropertyId(propertyId)) throw new Error('Properties saved on this device are separate from account properties.');
-  await checkPropertyOwnership();
-  await checkSameAccount(user);
-  payload[ownerColumn()] = user.id;
-  const query = propertyId
-    ? supabase.from('properties').update(payload).eq('id', propertyId).filter(ownerColumn(), 'eq', user.id)
-    : supabase.from('properties').insert([payload]);
-  const { data: saved, error } = await query.select();
-  if (error) checkedError(error);
-  if (!saved?.length) throw new Error('No property was saved. Check your account permissions.');
-  return { mode: 'authenticated', property: saved[0] };
+  const [regular, agriculture] = await Promise.all([
+    selectRows(REGULAR_TABLE, query => query.eq(propertyOwnerColumn, user.id)),
+    selectRows(AGRICULTURE_TABLE, query => query.eq('created_by', user.id)),
+  ]);
+  return { mode: 'authenticated', userId: user.id, properties: [...regular, ...agriculture] };
 }
 
-export async function getPropertyDetails(propertyId) {
-  const user = await getCurrentPropertyUser();
-  if (!user) {
-    const property = isGuestPropertyId(propertyId) ? (await guestPropertyStore.getProperties()).find(row => row.id === propertyId) : null;
-    return { property: property || null, mode: 'guest', canManage: !!property };
-  }
-  if (isGuestPropertyId(propertyId)) return { property: null, mode: 'authenticated', canManage: false };
-  const { data, error } = await supabase.from('properties').select('*').eq('id', propertyId).filter(ownerColumn(), 'eq', user.id).maybeSingle();
-  if (error) checkedError(error);
-  await checkSameAccount(user);
-  return { property: data, mode: 'authenticated', canManage: !!data };
+export async function getMyProperties() { return (await getPropertyWorkspace()).properties; }
+
+function writableData(data, table) {
+  const result = { ...data };
+  // Category is routing metadata, not part of either write payload. The
+  // selected table is passed separately to saveProperty.
+  for (const key of ['id', 'created_at', 'updated_at', 'source_table', 'storage_mode', 'property_type', 'user_id', 'owner_id', 'verified', 'approved']) delete result[key];
+  return result;
 }
-export async function deleteProperty(propertyId) {
-  const user = await getCurrentPropertyUser();
-  if (!user) {
-    if (!isGuestPropertyId(propertyId)) throw new PropertyAccessError('AUTH_REQUIRED');
-    await guestPropertyStore.deleteProperty(propertyId);
-    return { mode: 'guest' };
+
+export async function saveProperty(data, { propertyId, propertyType, sourceTable } = {}) {
+  const session = await getCurrentPropertySession();
+  const user = session?.user;
+  const table = tableFor({ propertyType, sourceTable });
+  if (propertyId && !user) throw new Error('Guest-created properties can be viewed during testing, but editing requires sign-in.');
+  if (user) await checkSameAccount(user);
+  const ownerColumn = ownerColumnFor(table);
+  const payload = { ...writableData(data, table), ...(user ? { [ownerColumn]: session.user.id } : {}) };
+  if (__DEV__) console.info('[Properties] Supabase write target:', {
+    project: supabaseRuntime.host,
+    schema: supabaseRuntime.schema,
+    table,
+    operation: propertyId ? 'update' : 'insert',
+    columns: Object.keys(payload).sort(),
+  });
+  const query = propertyId ? supabase.from(table).update(payload).eq('id', propertyId).eq(ownerColumn, user.id) : supabase.from(table).insert(payload);
+  const { data: savedRows, error } = await query.select();
+  if (error) {
+    console.error(`[Properties] Supabase INSERT/UPDATE failed for ${table}:`, {
+      operation: propertyId ? 'UPDATE' : 'INSERT',
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    throwDatabaseError(error, table);
   }
-  if (isGuestPropertyId(propertyId)) throw new Error('Properties saved on this device are separate from account properties.');
-  await checkSameAccount(user);
-  const { data, error } = await supabase.from('properties').delete().eq('id', propertyId).filter(ownerColumn(), 'eq', user.id).select('id');
-  if (error) checkedError(error);
+  if (user) await checkSameAccount(user);
+  const saved = Array.isArray(savedRows) ? savedRows[0] : savedRows;
+  if (!saved) throw new Error('Supabase did not return the saved property. No success was recorded.');
+  console.info(`[Properties] Supabase confirmed ${propertyId ? 'update' : 'insert'} in ${table}:`, {
+    id: saved.id,
+    latitude: saved.latitude,
+    longitude: saved.longitude,
+  });
+  return { mode: user ? 'authenticated' : 'guest-database', property: withSource([saved], table)[0] };
+}
+
+export async function getPropertyDetails(propertyId, sourceTable = REGULAR_TABLE) {
+  const user = await getCurrentPropertyUser();
+  const table = tableFor({ sourceTable });
+  const { data, error } = await supabase.from(table).select('*').eq('id', propertyId).maybeSingle();
+  if (error) throwDatabaseError(error, table);
+  const property = data ? withSource([data], table)[0] : null;
+  return { property, mode: user ? 'authenticated' : 'anonymous-database', canManage: !!user && property?.[ownerColumnFor(table)] === user.id };
+}
+
+export async function deleteProperty(propertyId, sourceTable = REGULAR_TABLE) {
+  const user = await requirePropertyUser();
+  const table = tableFor({ sourceTable });
+  const { data, error } = await supabase.from(table).delete().eq('id', propertyId).eq(ownerColumnFor(table), user.id).select('id');
+  if (error) throwDatabaseError(error, table);
   if (!data?.length) throw new Error('This property is unavailable or cannot be deleted by this account.');
   return { mode: 'authenticated' };
 }

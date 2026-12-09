@@ -17,6 +17,10 @@ export const PlotMarker = memo(function PlotMarker({
   onPress: () => void;
   tier?: MarkerZoomTier;
 }) {
+  const agriculture = plot.propertyType === 'agriculturalLand';
+  const agriculturePlot = plot as Plot & { total_area?: number; area_unit?: string; rate_per_unit?: number };
+  const markerArea = agriculture && agriculturePlot.total_area != null ? `${agriculturePlot.total_area.toLocaleString('en-IN')} ${agriculturePlot.area_unit || 'acre'}` : `${plot.areaSqft.toLocaleString('en-IN')} sqft`;
+  const markerRate = agriculture && agriculturePlot.rate_per_unit != null ? `${agriculturePlot.rate_per_unit.toLocaleString('en-IN')} /${agriculturePlot.area_unit || 'acre'}` : `${plot.ratePerSqft.toLocaleString('en-IN')} /sqft`;
   const scale = useRef(
     new Animated.Value(tier === "far" ? 1 : markerScale[tier]),
   ).current;
@@ -53,7 +57,7 @@ export const PlotMarker = memo(function PlotMarker({
                 variant="caption"
                 style={[styles.area, ]}
               >
-                {plot.areaSqft.toLocaleString("en-IN")} sqft
+                {markerArea}
               </AppText>
             </View>
 
@@ -68,7 +72,7 @@ export const PlotMarker = memo(function PlotMarker({
               variant="caption"
               style={[styles.rate,]}
             >
-              {plot.ratePerSqft.toLocaleString("en-IN")} /sqft
+              {markerRate}
             </AppText>
             </View>
 

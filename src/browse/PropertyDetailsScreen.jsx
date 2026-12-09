@@ -21,7 +21,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
     if (incomingPlot) {
       return {
         id: incomingPlot.id,
-        title: incomingPlot.propertyType || incomingPlot.title || 'Property',
+        title: incomingPlot.title || incomingPlot.propertyType || 'Property',
         property_type: incomingPlot.propertyType || incomingPlot.type || 'Property',
         total_amount: incomingPlot.finalAmount ?? incomingPlot.total_amount ?? (incomingPlot.areaSqft && incomingPlot.ratePerSqft ? incomingPlot.areaSqft * incomingPlot.ratePerSqft : undefined),
         rate_per_sqft: incomingPlot.ratePerSqft ?? incomingPlot.rate_per_sqft,
@@ -39,6 +39,21 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         description: incomingPlot.description,
         status: incomingPlot.status || 'Available',
         land_details: incomingPlot.landDetails,
+        area_unit: incomingPlot.area_unit,
+        rate_per_unit: incomingPlot.rate_per_unit,
+        discount_percent: incomingPlot.discount_percent,
+        contact_name: incomingPlot.contact_name || incomingPlot.contactName,
+        contact_number: incomingPlot.contact_number || incomingPlot.contactNumber,
+        contact_role: incomingPlot.contact_role,
+        verification_status: incomingPlot.verification_status,
+        land_type: incomingPlot.land_type,
+        road_access: incomingPlot.road_access,
+        water_sources: incomingPlot.water_sources,
+        agriculture_details: incomingPlot.agriculture_details,
+        social_media_link: incomingPlot.social_media_link,
+        maha_rera_registered: incomingPlot.maha_rera_registered,
+        qr_code_number: incomingPlot.qr_code_number,
+        source_table: incomingPlot.sourceTable || incomingPlot.source_table || route.params?.sourceTable,
       };
     }
     return null;
@@ -57,7 +72,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
     if (!record && !incomingPlot) setMessage('Loading property…');
     setShowNetworkModal(false);
     try {
-      const result = await getPropertyDetails(route.params.propertyId);
+      const result = await getPropertyDetails(route.params.propertyId, route.params?.sourceTable || record?.source_table);
       if (result?.property) {
         setRecord(result.property);
         setMode(result.mode);
@@ -94,11 +109,12 @@ export default function PropertyDetailsScreen({ route, navigation }) {
   const type = record?.property_type || record?.type || 'Property';
   const location = [record?.address, record?.city, record?.pincode].filter(Boolean).join(', ');
   const facing = Array.isArray(record?.facing) ? record.facing.join(', ') : record?.facing;
+  const isAgriculture = record?.source_table === 'agricultural_properties' || record?.property_type === 'agriculturalLand';
 
   const remove = async () => {
     try {
       setDeleting(true);
-      await deleteProperty(route.params.propertyId);
+      await deleteProperty(route.params.propertyId, record?.source_table || route.params?.sourceTable);
       setShowDeleteModal(false);
       if (Platform.OS === 'web') {
         window.alert('Property deleted successfully.');
@@ -148,12 +164,25 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <AppText style={styles.price}>{formatPriceInLakhsCrores(record.total_amount)}</AppText>
             </View>
             <Section title="Property specifications">
-              <Detail label="Total area" value={record.total_area ? `${record.total_area} sq.ft.` : null} />
+              <Detail label="Total area" value={record.total_area ? `${record.total_area} ${isAgriculture ? record.area_unit || 'acre' : 'sq.ft.'}` : null} />
               <Detail label="Length" value={record.length} />
               <Detail label="Width" value={record.width} />
-              <Detail label="Rate per sq.ft." value={formatRatePerSqft(record.rate_per_sqft)} />
+              <Detail label={isAgriculture ? `Rate per ${record.area_unit || 'acre'}` : 'Rate per sq.ft.'} value={isAgriculture ? formatPriceInLakhsCrores(record.rate_per_unit) : formatRatePerSqft(record.rate_per_sqft)} />
+              {isAgriculture && <Detail label="Discount" value={record.discount_percent == null ? null : `${record.discount_percent}%`} />}
               <Detail label="Facing" value={facing} />
             </Section>
+            {isAgriculture && (
+              <Section title="Agricultural land details">
+                <Detail label="Land type" value={record.land_type} />
+                <Detail label="Road access" value={record.road_access} />
+                {(record.water_sources || []).map((source, index) => <Detail key={`${source.type}-${index}`} label={source.type} value={source.quantity || 0} />)}
+                <Detail label="State" value={record.agriculture_details?.state} />
+                <Detail label="Town" value={record.agriculture_details?.town} />
+                <Detail label="Road options" value={record.agriculture_details?.roadAccess?.join(', ')} />
+                <Detail label="Land options" value={record.agriculture_details?.landType?.join(', ')} />
+                <Detail label="Water options" value={record.agriculture_details?.waterSource?.join(', ')} />
+              </Section>
+            )}
             {record.land_details && Object.keys(record.land_details).length > 0 && (
               <Section title="Land rate and water sources">
                 <Detail label="Land type" value={record.land_details.land_type} />
@@ -177,9 +206,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
             </Section>
             <Section title="Additional information">
               <Detail label="RERA registered" value={record.maha_rera_registered == null ? null : record.maha_rera_registered ? 'Yes' : 'No'} />
-              <Detail label="Agent / owner" value={record.agent_full_name} />
+              <Detail label="Agent / owner" value={record.contact_name || record.agent_full_name} />
               <Detail label="Contact type" value={record.contact_role} />
-              <Detail label="Contact" value={record.agent_contact_number} />
+              <Detail label="Contact" value={record.contact_number || record.agent_contact_number} />
               {record.description && <AppText style={styles.description}>{record.description}</AppText>}
             </Section>
             {isProfileSource && canManage && (

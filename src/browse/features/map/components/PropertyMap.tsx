@@ -28,6 +28,10 @@ const ResponsiveMarker = memo(function ResponsiveMarker({ plot, selected, tier, 
 export function PropertyMap({ city, selectedPlotId, cameraPlot, hideEmptyState = false, onSelectPlot, plots = [], tileUrl = tileProvider?.urlTemplate, attribution = tileProvider?.attribution, mapPadding }: { city: MaharashtraCity; selectedPlotId?: string; cameraPlot?: Plot | null; hideEmptyState?: boolean; onSelectPlot: (plotId: string) => void; plots?: readonly Plot[]; tileUrl?: string; attribution?: string; mapPadding?: { top: number; bottom: number; left: number; right: number } }) {
   const mapRef = useRef<MapView>(null); const lastTarget = useRef<string | undefined>(undefined); const animationStartedAt = useRef(0); const [ready, setReady] = useState(false); const validPlots = useMemo(() => plots.filter(isValidPlot), [plots]);
   const viewportWidth = useRef(0); const lastRegion = useRef<Region | null>(null); const [tier, setTier] = useState<MarkerZoomTier>('city');
+  useEffect(() => {
+    console.info(`[Map] Rendering ${validPlots.length} valid marker(s); skipped ${plots.length - validPlots.length} invalid coordinate record(s).`);
+    validPlots.forEach(plot => console.info('[Map] Marker coordinates:', { id: plot.id, propertyType: plot.propertyType, latitude: plot.latitude, longitude: plot.longitude }));
+  }, [plots.length, validPlots]);
   const updateTier = useCallback((region: Region) => { lastRegion.current = region; if (viewportWidth.current > 0) { const next = markerTierForRegion(region.longitudeDelta, viewportWidth.current); setTier((current) => current === next ? current : next); } }, []);
   const regionForCity = useCallback((target: MaharashtraCity): Region => ({ latitude: target.latitude, longitude: target.longitude, latitudeDelta: DEFAULT_DELTA, longitudeDelta: DEFAULT_DELTA }), []);
   useEffect(() => {

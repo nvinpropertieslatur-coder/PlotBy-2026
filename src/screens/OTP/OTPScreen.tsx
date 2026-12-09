@@ -211,14 +211,23 @@ export default function OTPScreen({
           return;
         }
 
-        // Apply session to client Supabase instance if issued
-        if (result.session) {
-          try {
-            await supabase.auth.setSession(result.session);
-          } catch (sessionErr) {
-            console.warn('Set session warning:', sessionErr);
-          }
+        if (!result.session?.access_token || !result.session?.refresh_token) {
+          Alert.alert(
+            'Supabase sign-in required',
+            'The WhatsApp number was verified, but WhatsApp authentication is not yet configured to create a Supabase session. Please use Mobile SMS sign-in for now.'
+          );
+          return;
         }
+
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: result.session.access_token,
+          refresh_token: result.session.refresh_token,
+        });
+        if (sessionError) throw sessionError;
+
+        const { data: restored } = await supabase.auth.getSession();
+        if (!restored.session?.user?.id) throw new Error('Supabase did not persist the verified session.');
+        console.info('[Auth] WhatsApp Supabase session established:', { userId: restored.session.user.id });
 
         // Sync public.users record
         if (result.user?.id) {

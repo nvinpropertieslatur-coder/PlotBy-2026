@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { LeafletMap } from '@/src/components/LeafletMap.web';
 import type { MaharashtraCity } from '../../location/types';
@@ -15,6 +15,10 @@ export function PropertyMap({ city, selectedPlotId, cameraPlot, hideEmptyState =
   const valid = useMemo(() => plots.filter(isValidPlot), [plots]);
   const selected = cameraPlot === undefined ? valid.find(plot => plot.id === selectedPlotId) : cameraPlot;
   const markers = useMemo(() => valid.map(plot => ({ id: plot.id, latitude: plot.latitude, longitude: plot.longitude, label: `₹${(plot.finalAmount ?? plot.areaSqft * plot.ratePerSqft).toLocaleString('en-IN')}` })), [valid]);
+  useEffect(() => {
+    console.info(`[Map] Rendering ${valid.length} valid marker(s); skipped ${plots.length - valid.length} invalid coordinate record(s).`);
+    valid.forEach(plot => console.info('[Map] Marker coordinates:', { id: plot.id, propertyType: plot.propertyType, latitude: plot.latitude, longitude: plot.longitude }));
+  }, [plots.length, valid]);
   if (!tileUrl) return <MapErrorState message={tileProviderSetupMessage} />;
   return <View style={{ flex: 1, overflow: 'hidden' }}>
     <LeafletMap latitude={selected?.latitude ?? city.latitude} longitude={selected?.longitude ?? city.longitude} zoom={selected ? 16 : 12}

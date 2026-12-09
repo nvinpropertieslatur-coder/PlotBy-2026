@@ -32,7 +32,7 @@ const PropertyCardV1 = ({
     .join(', ');
 
   const area = property.total_area != null
-    ? `${property.total_area} sq.ft.`
+    ? `${property.total_area} ${property.property_type === 'agriculturalLand' ? property.area_unit || 'acre' : 'sq.ft.'}`
     : 'Area unavailable';
 
   const price = formatPrice(property.total_amount);

@@ -58,6 +58,14 @@ export const PlotCard = memo(function PlotCard({
   maxCardHeight,
 }: PlotCardProps) {
   const basePrice = plot.areaSqft * plot.ratePerSqft;
+  const agriculture = plot.propertyType === 'agriculturalLand';
+  const storedArea = (plot as PlotWithDimensions & { total_area?: number; area_unit?: string; rate_per_unit?: number });
+  const areaLabel = agriculture && storedArea.total_area != null
+    ? `${storedArea.total_area.toLocaleString('en-IN')} ${storedArea.area_unit || 'acre'}`
+    : formatPlotArea(plot.areaSqft);
+  const rateLabel = agriculture && storedArea.rate_per_unit != null
+    ? `₹${storedArea.rate_per_unit.toLocaleString('en-IN')} / ${storedArea.area_unit || 'acre'}`
+    : formatRatePerSqft(plot.ratePerSqft);
 
   const finalPrice = plot.finalAmount ?? basePrice;
 
@@ -92,9 +100,7 @@ export const PlotCard = memo(function PlotCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View plot details, ${formatPlotArea(
-        plot.areaSqft
-      )}, ${displayPrice(finalPrice)}`}
+      accessibilityLabel={`View property details, ${areaLabel}, ${displayPrice(finalPrice)}`}
       onPress={onPress}
       style={[
         styles.card,
@@ -144,7 +150,7 @@ export const PlotCard = memo(function PlotCard({
               numberOfLines={1}
               adjustsFontSizeToFit
             > {" "}
-              ( {formatPlotArea(plot.areaSqft)} )
+              ( {areaLabel} )
             </AppText>
           </AppText>
 
@@ -177,7 +183,7 @@ export const PlotCard = memo(function PlotCard({
             numberOfLines={1}
             adjustsFontSizeToFit
           >
-            {formatRatePerSqft(plot.ratePerSqft)}
+            {rateLabel}
           </AppText>
 
           {hasDiscount && (

@@ -94,7 +94,7 @@ export default function PropertyScreen() {
   const activeFilterCount = agricultureSelected ? selectedAgricultureFilters(agricultureFilters).length : countActiveFilters(filters);
   const openPlot = useCallback((plotId: string) => {
     const plot = matchingPlots.find(item => item.id === plotId);
-    navigation.navigate('PropertyDetails', { propertyId: plotId, plot, source: 'home' });
+    navigation.navigate('PropertyDetails', { propertyId: plotId, plot, source: 'home', sourceTable: (plot as any)?.source_table });
   }, [matchingPlots, navigation]);
   const resolvedSelection = resetSelectionForPlots(visiblePlots, selectedPlotId);
   const selectPlot = (id: string) => {

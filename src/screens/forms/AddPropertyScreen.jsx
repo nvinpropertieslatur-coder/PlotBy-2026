@@ -47,7 +47,9 @@ export default function AddPropertyScreen() {
   // PROPERTY TYPE
   // ============================================================
 
-  const storedType = route.params?.property?.property_type;
+  const storedType = route.params?.property?.source_table === 'agricultural_properties'
+    ? 'agriculturalLand'
+    : route.params?.property?.property_type;
   const propertyType =
     storedType === 'agriculturalLand' ? storedType : route.params?.propertyType || "plot";
 
@@ -79,6 +81,7 @@ export default function AddPropertyScreen() {
   const [formData, setFormData] =
     useState(() => ({
       property: {
+        title: "",
         length: "",
         width: "",
         totalArea: "",
@@ -141,21 +144,25 @@ export default function AddPropertyScreen() {
       },
       ...(editingProperty ? {
         property: {
+          title: editingProperty.title || '',
           length: String(editingProperty.length ?? ''), width: String(editingProperty.width ?? ''),
           agricultureDetails: agricultureDetails(editingProperty.agriculture_details),
           totalArea: String(editingProperty.total_area ?? ''), rate: String(editingProperty.rate_per_sqft ?? ''),
-          acres: String(editingProperty.land_details?.acres ?? ''),
-          guntha: String(editingProperty.land_details?.guntha ?? ''),
-          ratePerAcre: String(editingProperty.land_details?.rate_per_acre ?? ''),
-          landDiscount: String(editingProperty.land_details?.discount ?? ''),
+          acres: String(editingProperty.area_unit === 'acre' ? editingProperty.total_area ?? '' : editingProperty.land_details?.acres ?? ''),
+          gunta: String(editingProperty.area_unit === 'guntha' ? editingProperty.total_area ?? '' : editingProperty.land_details?.guntha ?? ''),
+          ratePerAcre: String(editingProperty.rate_per_unit ?? editingProperty.land_details?.rate_per_acre ?? ''),
+          landDiscount: String(editingProperty.discount_percent ?? editingProperty.land_details?.discount ?? ''),
           discountType: editingProperty.land_details?.discount_type || 'fixed',
           discountValue: String(editingProperty.land_details?.discount_value ?? ''),
-          landType: editingProperty.land_details?.land_type || '',
-          roadType: editingProperty.land_details?.road_type || '',
-          waterSources: editingProperty.land_details?.water_sources || [],
+          landType: editingProperty.land_type || editingProperty.land_details?.land_type || '',
+          roadType: editingProperty.road_access || editingProperty.land_details?.road_type || '',
+          waterSources: editingProperty.water_sources || editingProperty.land_details?.water_sources || [],
           discount: editingProperty.discount ? 'yes' : 'no', discountRate: editingProperty.discount && Number(editingProperty.total_area) > 0 ? String(Math.max(0, Number(editingProperty.rate_per_sqft) - Number(editingProperty.total_amount) / Number(editingProperty.total_area))) : '', socialMediaLink: editingProperty.social_media_link || '', bhk: '', simpleFacing: '',
           facing: ['East', 'West', 'North', 'South'].map(direction => {
-            const entry = (editingProperty.facing || []).find(value => typeof value === 'string' && value.startsWith(direction));
+            const storedFacing = Array.isArray(editingProperty.facing)
+              ? editingProperty.facing
+              : String(editingProperty.facing || '').split(',').map(value => value.trim()).filter(Boolean);
+            const entry = storedFacing.find(value => typeof value === 'string' && value.startsWith(direction));
             return { direction, selected: !!entry, value: entry?.split(':').slice(1).join(':').trim() || '' };
           }),
         },
@@ -168,7 +175,7 @@ export default function AddPropertyScreen() {
           selectedLocation: editingProperty.latitude != null && editingProperty.longitude != null ? { latitude: editingProperty.latitude, longitude: editingProperty.longitude, isConfirmed: true } : null,
           isConfirmed: editingProperty.latitude != null && editingProperty.longitude != null,
         },
-        contact: { fullName: editingProperty.agent_full_name || '', contact: editingProperty.agent_contact_number || '', role: editingProperty.contact_role || 'Owner', hasQR: editingProperty.maha_rera_registered ? 'yes' : 'no', qrNumber: editingProperty.qr_code_number || '', qrImage: editingProperty.qr_code_image_url || '' },
+        contact: { fullName: editingProperty.contact_name || editingProperty.agent_full_name || '', contact: editingProperty.contact_number || editingProperty.agent_contact_number || '', role: editingProperty.contact_role || 'Owner', hasQR: editingProperty.maha_rera_registered ? 'yes' : 'no', qrNumber: editingProperty.qr_code_number || '', qrImage: editingProperty.qr_code_image_url || '' },
       } : {}),
     }));
 
@@ -209,9 +216,22 @@ export default function AddPropertyScreen() {
       formData.property;
 
     if (propertyType === 'agriculturalLand') {
-      const pricingError = validateLandRate({ acres: property.acres, guntha: property.guntha, ratePerAcre: property.ratePerAcre, discount: property.landDiscount, discountType: 'percentage' });
+      if (!property.title?.trim()) {
+        Alert.alert('Required Field', 'Please enter the agricultural property title.');
+        return false;
+      }
+      const pricingError = validateLandRate({ acres: property.acres, guntha: property.gunta, ratePerAcre: property.ratePerAcre, discount: property.landDiscount, discountType: 'percentage' });
       if (pricingError) {
         Alert.alert('Check land price', pricingError);
+        return false;
+      }
+      const calculatedArea = calculateLandRate({ acres: property.acres, guntha: property.gunta }).totalAcre;
+      if (calculatedArea <= 0) {
+        Alert.alert('Required Field', 'Please enter an agricultural land area greater than zero.');
+        return false;
+      }
+      if (!(Number(property.ratePerAcre) > 0)) {
+        Alert.alert('Required Field', 'Please enter a rate per acre greater than zero.');
         return false;
       }
       if ((property.waterSources || []).some((source) => !Number.isInteger(Number(source.quantity)) || Number(source.quantity) < 0)) {
@@ -494,7 +514,7 @@ const handleSubmit = async () => {
       const discountRate =
         property.discount === "yes" ? Number(property.discountRate) || 0 : 0;
       const totalAmount = totalArea * (ratePerSqft - discountRate);
-      const landPricing = propertyType === 'agriculturalLand' ? calculateLandRate({ acres: property.acres, guntha: property.guntha, ratePerAcre: property.ratePerAcre, discount: property.landDiscount, discountType: 'percentage' }) : null;
+      const landPricing = propertyType === 'agriculturalLand' ? calculateLandRate({ acres: property.acres, guntha: property.gunta, ratePerAcre: property.ratePerAcre, discount: property.landDiscount, discountType: 'percentage' }) : null;
 
       const selectedFacing = (property.facing || [])
         .filter((item) => item.selected)
@@ -505,17 +525,13 @@ const handleSubmit = async () => {
           return item.direction;
         });
 
-      const propertyData = {
+      const regularPropertyData = {
         length: length,
         width: width,
-        ...(propertyType === 'agriculturalLand' ? {
-          property_type: propertyType,
-          agriculture_details: agricultureDetails(property.agricultureDetails),
-        } : {}),
         total_area: totalArea,
         rate_per_sqft: ratePerSqft,
         discount: property.discount === "yes",
-        total_amount: landPricing ? landPricing.finalPrice : totalAmount,
+        total_amount: totalAmount,
         facing: selectedFacing,
         social_media_link: property.socialMediaLink || null,
         address: location.address || null,
@@ -525,32 +541,47 @@ const handleSubmit = async () => {
         longitude: Number(location.longitude),
         agent_full_name: contact.fullName || null,
         agent_contact_number: contact.contact || null,
-        contact_role: contact.role || 'Owner',
         maha_rera_registered: contact.hasQR === "yes",
         qr_code_number: contact.qrNumber || null,
         qr_code_image_url: contact.qrImage || null,
-        ...(propertyType === 'agriculturalLand' ? {
-          property_type: 'agriculturalLand',
-          land_details: {
-            acres: Number(property.acres) || 0,
-            guntha: Number(property.guntha) || 0,
-            rate_per_acre: Number(property.ratePerAcre) || 0,
-            discount: Number(property.landDiscount) || 0,
-            discount_type: 'percentage',
-            basic_price: landPricing.basicPrice,
-            final_price: landPricing.finalPrice,
-            land_type: property.landType || null,
-            road_type: property.roadType || null,
-            water_sources: (property.waterSources || []).map(({ type, quantity }) => ({ type, quantity: Number(quantity) || 0 })),
-          },
-        } : {}),
       };
+
+      const agricultureData = propertyType === 'agriculturalLand' ? {
+        title: property.title.trim(),
+        length: Number(property.length) || null,
+        width: Number(property.width) || null,
+        total_area: landPricing.totalAcre,
+        area_unit: 'acre',
+        rate_per_unit: Number(property.ratePerAcre) || 0,
+        discount_percent: Number(property.landDiscount) || 0,
+        total_amount: landPricing.finalPrice,
+        facing: selectedFacing.join(', ') || null,
+        land_type: property.landType || null,
+        road_access: property.roadType || null,
+        water_sources: (property.waterSources || []).map(({ type, quantity }) => ({ type, quantity: Number(quantity) || 0 })),
+        agriculture_details: agricultureDetails(property.agricultureDetails),
+        social_media_link: property.socialMediaLink || null,
+        address: location.address || null,
+        city: location.city || null,
+        pincode: location.pincode || null,
+        latitude: Number(location.latitude),
+        longitude: Number(location.longitude),
+        contact_number: contact.contact || null,
+        contact_name: contact.fullName || null,
+        contact_role: contact.role || 'Owner',
+        maha_rera_registered: contact.hasQR === 'yes',
+        qr_code_number: contact.qrNumber || null,
+        qr_code_image_url: contact.qrImage || null,
+      } : null;
+
+      const propertyData = agricultureData || regularPropertyData;
 
       // 1. Submit the actual property data to Supabase (or isolated test store)
       // 2. Wait for successful database confirmation
       const result = await saveProperty(propertyData, {
         propertyId: editingProperty?.id,
         propertyType,
+        sourceTable: editingProperty?.source_table,
       });
 
       // 3. Database operation succeeded!
@@ -829,6 +860,7 @@ const handleSubmit = async () => {
             navigation.navigate('PropertyDetails', {
               propertyId: String(savedId),
               source: 'profile',
+              sourceTable: savedResult?.property?.source_table,
             });
           } else {
             navigation.navigate('MainTabs', { screen: 'Profile' });
