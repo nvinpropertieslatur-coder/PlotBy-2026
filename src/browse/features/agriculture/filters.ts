@@ -65,6 +65,26 @@ export function perAcreRate(record: PropertyRecord) {
   return numberField(rate * areaFactors.Acre);
 }
 
+function optionValues(record: PropertyRecord, key: AgricultureOption, details: ReturnType<typeof agricultureDetails>): string[] {
+  if (key === 'landType') {
+    const value = typeof record.land_type === 'string' ? record.land_type.trim() : '';
+    return value ? [value] : details.landType;
+  }
+  if (key === 'roadAccess') {
+    const value = typeof record.road_access === 'string' ? record.road_access.trim() : '';
+    return value ? [value] : details.roadAccess;
+  }
+  const topLevel = record.water_sources;
+  if (Array.isArray(topLevel) && topLevel.length) {
+    return topLevel.map(value => {
+      if (typeof value === 'string') return value.trim();
+      if (value && typeof value === 'object' && typeof (value as Record<string, unknown>).type === 'string') return String((value as Record<string, unknown>).type).trim();
+      return '';
+    }).filter(Boolean);
+  }
+  return details.waterSource;
+}
+
 function inRange(value: number | undefined, range: Range, factor = 1) {
   if (!hasRange(range)) return true;
   return value !== undefined && value >= (numberField(range.min) ?? 0) * factor &&
@@ -72,11 +92,12 @@ function inRange(value: number | undefined, range: Range, factor = 1) {
 }
 
 export function discountPercent(record: PropertyRecord) {
-  if (record.discount === false) return 0;
-  if (record.discount !== true) return undefined;
+  const stored = numberField(record.discount_percent);
+  if (stored !== undefined && stored >= 0 && stored <= 100) return stored;
+  if (record.discount !== true) return 0;
   const base = (numberField(record.total_area) ?? 0) * (numberField(record.rate_per_sqft) ?? 0);
   const total = numberField(record.total_amount);
-  if (base <= 0 || total === undefined || total < 0 || total > base) return undefined;
+  if (base <= 0 || total === undefined || total < 0 || total > base) return 0;
   return Math.round((1 - total / base) * 10000) / 100;
 }
 
@@ -106,21 +127,23 @@ export function coordinateCenter(filters: AgricultureFilters) {
 export function matchesAgriculture(record: PropertyRecord, filters: AgricultureFilters) {
   const query = normalize(filters.query);
   const details = agricultureDetails(record.agriculture_details);
+  const storedState = details.state;
+  const storedTown = details.town;
   const center = coordinateCenter(filters) ?? filters.nearby;
   const storedArea = numberField(record.total_area);
   const area = storedArea === undefined ? undefined : normalize(record.area_unit) === 'acre' ? storedArea * areaFactors.Acre : storedArea;
   const contains = (value: string, search: string) => normalize(value).includes(normalize(search));
   return (!query || [record.address, record.city, record.pincode].some(value => normalize(value).includes(query))) &&
     (!normalize(filters.city) || normalize(record.city) === normalize(filters.city)) &&
-    contains(details.state, filters.state) && contains(details.town, filters.town) &&
+    contains(storedState, filters.state) && contains(storedTown, filters.town) &&
     (!center || nearby(record, center)) &&
     agricultureOptionKeys.every(key => !filters.options[key].length ||
-      filters.options[key].some(option => details[key].includes(option))) &&
+      filters.options[key].some(option => optionValues(record, key, details).includes(option))) &&
     inRange(area, filters.area, areaFactors.Acre) &&
     inRange(area, filters.guntha, areaFactors.Gunta) &&
     inRange(perAcreRate(record), filters.perAcre) &&
     inRange(numberField(record.total_amount), filters.total) &&
-    (!filters.discountAvailable || record.discount === true) &&
+    (!filters.discountAvailable || discountPercent(record) > 0) &&
     (!filters.discount.length || filters.discount.includes(discountBucket(record) ?? ''));
 }
 

@@ -1,9 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
-import { Layers, List, Map, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
+import { Layers, List, Map as MapIcon, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CitySelector } from '@/src/browse/features/location/components/CitySelector';
 import type { MaharashtraCity } from '@/src/browse/features/location/types';
@@ -23,6 +23,7 @@ import { AgricultureEmptyState } from './features/agriculture/AgricultureEmptySt
 import { AgricultureFilterScreen } from './features/agriculture/AgricultureFilterScreen';
 import { emptyAgricultureFilters, matchesAgriculture, selectedAgricultureFilters } from './features/agriculture/filters';
 import { propertyToPlot, type PropertyRecord } from './features/plots/propertyAdapter';
+import { getPropertyDetails, SERVER_PAGINATION_RPC_ENABLED } from '@/src/services/propertyService';
 
 type PropertyViewMode = 'map' | 'list';
 type PropertyFilters = { sort: string; minPrice: string; maxPrice: string; minArea: string; maxArea: string; city: string; locality: string; facing: string[]; verification: 'all' | 'verified' | 'unverified'; rera: boolean };
@@ -57,45 +58,93 @@ export default function PropertyScreen() {
   const [selectedPlotId, setSelectedPlotId] = useState<string>();
   const [headerHeight, setHeaderHeight] = useState(0), [carouselHeight, setCarouselHeight] = useState(0);
   const [mapStyle, setMapStyle] = useState<MapStyleId>('satellite'), [showMapStyles, setShowMapStyles] = useState(false);
-  const [viewMode, setViewMode] = useState<PropertyViewMode>('map');
+  const [viewMode, setViewMode] = useState<PropertyViewMode>('list');
   const [currentPage, setCurrentPage] = useState(1);
   const [mapVisibleCount, setMapVisibleCount] = useState(PAGE_SIZE);
   const [loadingMoreMarkers, setLoadingMoreMarkers] = useState(false);
+  const detailRequests = useRef(new Map<string, Promise<any>>());
   const handleCityChange = useCallback((nextCity: MaharashtraCity) => { setCity(nextCity); setSelectedPlotId(undefined); setAgricultureCameraPlot(null); }, []);
   const activeCity = city ?? DEFAULT_CITY;
-  const { plots: allPlots, agriculture, loading, error, refresh } = useCityPlots(activeCity.id);
-  const agricultureRecords: readonly PropertyRecord[] = agriculture;
   const appliedPlotFilters = (route.params as { filters?: Partial<PropertyFilters> } | undefined)?.filters;
   const filters = useMemo(() => ({ ...EMPTY_FILTERS, ...appliedPlotFilters }), [appliedPlotFilters]);
+  const filterKey = JSON.stringify([activeCity.id, category, agricultureSelected ? agricultureFilters : filters]);
+  const [previousFilterKey, setPreviousFilterKey] = useState(filterKey);
+  const effectivePage = previousFilterKey === filterKey ? currentPage : 1;
+  const serverOptions = useMemo(() => ({
+    enabled: true,
+    category: agricultureSelected ? 'agriculture' : 'plots',
+    page: effectivePage - 1,
+    plotFilters: filters,
+    agricultureFilters,
+    sort: filters.sort,
+  }), [agricultureSelected, agricultureFilters, effectivePage, filters]);
+  const { plots: allPlots, agriculture, loading, error, refresh, serverMeta } = useCityPlots(activeCity.id, serverOptions);
+  const agricultureRecords: readonly PropertyRecord[] = agriculture;
+  const serverMode = SERVER_PAGINATION_RPC_ENABLED;
   const matchingPlots = useMemo(() => {
+    if (serverMode) {
+      return agricultureSelected
+        ? agricultureRecords.map(record => propertyToPlot(record, { allowMissingCoordinates: true })).filter((plot): plot is Plot => plot !== null)
+        : allPlots;
+    }
     if (!agricultureSelected) return sortPlots(allPlots.filter(plot => matchesFilters(plot, filters)), filters.sort);
     return agricultureRecords.filter(record => matchesAgriculture(record, agricultureFilters))
       .map(record => propertyToPlot(record, { allowMissingCoordinates: true })).filter((plot): plot is Plot => plot !== null);
-  }, [agricultureSelected, agricultureRecords, agricultureFilters, allPlots, filters]);
-  const totalPages = Math.max(1, Math.ceil(matchingPlots.length / PAGE_SIZE));
-  const filterKey = JSON.stringify([activeCity.id, category, agricultureSelected ? agricultureFilters : filters]);
-  const [previousFilterKey, setPreviousFilterKey] = useState(filterKey);
-  if (previousFilterKey !== filterKey) {
-    setPreviousFilterKey(filterKey);
-    setCurrentPage(1);
-    setMapVisibleCount(PAGE_SIZE);
-    setSelectedPlotId(undefined);
-  } else if (currentPage > totalPages && !loading) {
-    setCurrentPage(totalPages);
-    setSelectedPlotId(undefined);
-  }
-  const listPlots = useMemo(() => matchingPlots.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), [currentPage, matchingPlots]);
-  const validMapPlots = useMemo(() => matchingPlots.filter(isValidPlot), [matchingPlots]);
-  const mapPlots = useMemo(() => validMapPlots.slice(0, mapVisibleCount), [mapVisibleCount, validMapPlots]);
+  }, [agricultureSelected, agricultureRecords, agricultureFilters, allPlots, filters, serverMode]);
+  const serverCategory = agricultureSelected ? serverMeta.agriculture : serverMeta.plots;
+  const totalItems = serverMode ? serverCategory.totalCount : matchingPlots.length;
+  const totalPages = Math.max(1, serverMode ? Math.ceil(totalItems / PAGE_SIZE) : Math.ceil(matchingPlots.length / PAGE_SIZE));
+  useEffect(() => {
+    let active = true;
+    if (previousFilterKey !== filterKey) {
+      queueMicrotask(() => {
+        if (!active) return;
+        setPreviousFilterKey(filterKey);
+        setCurrentPage(1);
+        setMapVisibleCount(PAGE_SIZE);
+        setSelectedPlotId(undefined);
+      });
+    }
+    return () => { active = false; };
+  }, [filterKey, previousFilterKey]);
+  useEffect(() => {
+    let active = true;
+    if (previousFilterKey === filterKey && currentPage > totalPages && !loading) {
+      queueMicrotask(() => {
+        if (!active) return;
+        setCurrentPage(totalPages);
+        setSelectedPlotId(undefined);
+      });
+    }
+    return () => { active = false; };
+  }, [currentPage, filterKey, loading, previousFilterKey, totalPages]);
+  const listPlots = useMemo(() => serverMode ? matchingPlots : matchingPlots.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE), [currentPage, matchingPlots, serverMode]);
+  const serverMarkers = useMemo(() => (serverMeta.markers[agricultureSelected ? 'agriculture' : 'plots'] || [])
+    .map(marker => propertyToPlot(marker, { allowMissingCoordinates: true })).filter((plot): plot is Plot => plot !== null), [agricultureSelected, serverMeta.markers]);
+  const markerReady = serverMeta.markerReady[agricultureSelected ? 'agriculture' : 'plots'];
+  const validMapPlots = useMemo(() => (serverMode || markerReady) ? serverMarkers.filter(isValidPlot) : matchingPlots.filter(isValidPlot), [markerReady, matchingPlots, serverMarkers, serverMode]);
+  const mapPlots = useMemo(() => (serverMode || markerReady) ? validMapPlots : validMapPlots.slice(0, mapVisibleCount), [mapVisibleCount, markerReady, serverMode, validMapPlots]);
+  const hasMore = serverMode ? serverCategory.hasMore : markerReady ? false : mapVisibleCount < validMapPlots.length;
   const bottomPadding = agricultureSelected && !mapPlots.length ? 0 : carouselHeight;
   const mapPadding = useMemo(() => ({ top: headerHeight + spacing.lg, bottom: bottomPadding + spacing.xs, left: 0, right: 0 }),
     [headerHeight, bottomPadding]);
   const visiblePlots = viewMode === 'map' ? mapPlots : listPlots;
   const activeFilterCount = agricultureSelected ? selectedAgricultureFilters(agricultureFilters).length : countActiveFilters(filters);
-  const openPlot = useCallback((plotId: string) => {
+  const openPlot = useCallback(async (plotId: string) => {
     const plot = matchingPlots.find(item => item.id === plotId);
-    navigation.navigate('PropertyDetails', { propertyId: plotId, plot, source: 'home', sourceTable: (plot as any)?.source_table });
-  }, [matchingPlots, navigation]);
+    const sourceTable = (plot as any)?.source_table || (agricultureSelected ? 'agricultural_properties' : 'properties');
+    if (plot) {
+      navigation.navigate('PropertyDetails', { propertyId: plotId, plot, source: 'home', sourceTable });
+      return;
+    }
+    let request = detailRequests.current.get(`${sourceTable}:${plotId}`);
+    if (!request) {
+      request = getPropertyDetails(plotId, sourceTable).then(result => result.property).finally(() => detailRequests.current.delete(`${sourceTable}:${plotId}`));
+      detailRequests.current.set(`${sourceTable}:${plotId}`, request);
+    }
+    const fullProperty = await request;
+    navigation.navigate('PropertyDetails', { propertyId: plotId, plot: fullProperty ? propertyToPlot(fullProperty, { allowMissingCoordinates: true }) : undefined, source: 'home', sourceTable });
+  }, [agricultureSelected, matchingPlots, navigation]);
   const resolvedSelection = resetSelectionForPlots(visiblePlots, selectedPlotId);
   const selectPlot = (id: string) => {
     setSelectedPlotId(id);
@@ -114,8 +163,12 @@ export default function PropertyScreen() {
     else navigation.setParams({ filters: EMPTY_FILTERS } as never);
   };
   const changePage = (page: number) => { setCurrentPage(page); setSelectedPlotId(undefined); };
-  const pagination = <PropertyPagination currentPage={currentPage} totalPages={totalPages} totalItems={matchingPlots.length} pageSize={PAGE_SIZE} onPageChange={changePage} />;
-  const loadMoreMarkers = () => { if (loadingMoreMarkers || mapVisibleCount >= validMapPlots.length) return; setLoadingMoreMarkers(true); requestAnimationFrame(() => { setMapVisibleCount(count => Math.min(count + PAGE_SIZE, validMapPlots.length)); setLoadingMoreMarkers(false); }); };
+  const pagination = <PropertyPagination currentPage={currentPage} totalPages={totalPages} totalItems={totalItems} pageSize={PAGE_SIZE} onPageChange={changePage} />;
+  const loadMoreMarkers = () => {
+    if (serverMode || markerReady || !hasMore) return;
+    if (loadingMoreMarkers || mapVisibleCount >= validMapPlots.length) return;
+    setLoadingMoreMarkers(true); requestAnimationFrame(() => { setMapVisibleCount(count => Math.min(count + PAGE_SIZE, validMapPlots.length)); setLoadingMoreMarkers(false); });
+  };
 
   return <SafeAreaView style={styles.container} edges={['top']}><View style={styles.map}>
     <View pointerEvents={viewMode === 'map' ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, viewMode === 'list' && styles.hiddenMap]}><PropertyMap mapPadding={mapPadding} city={activeCity} plots={mapPlots} selectedPlotId={resolvedSelection} cameraPlot={agricultureSelected ? agricultureCameraPlot : undefined} hideEmptyState={agricultureSelected} onSelectPlot={selectPlot} tileUrl={selectedStyle?.urlTemplate} attribution={selectedStyle?.attribution} /></View>
@@ -131,8 +184,8 @@ export default function PropertyScreen() {
       </Pressable>)}
     </View></View>
     {viewMode === 'map' && <Pressable onPress={() => setShowMapStyles(true)} style={[styles.layers, { top: headerHeight + 25 }]}><Layers size={22} color={colors.primary} /></Pressable>}
-    {(!agricultureSelected || mapPlots.length > 0) && <View pointerEvents={viewMode === 'map' ? 'auto' : 'none'} style={[styles.carousel, viewMode === 'list' && styles.hiddenMap]} onLayout={event => setCarouselHeight(event.nativeEvent.layout.height)}><PlotCarousel plots={mapPlots} selectedPlotId={resolvedSelection} onSelectPlot={selectPlot} onPressPlot={openPlot} hasMore={mapVisibleCount < validMapPlots.length} loadingMore={loadingMoreMarkers} onLoadMore={loadMoreMarkers} /></View>}
-    <Pressable onPress={() => setViewMode(current => current === 'map' ? 'list' : 'map')} style={[styles.viewToggle, { bottom: viewMode === 'map' && (!agricultureSelected || mapPlots.length > 0) ? carouselHeight + spacing.md : spacing.xl }]}>{viewMode === 'map' ? <List size={18} color={colors.primary} /> : <Map size={18} color={colors.primary} />}<AppText>{viewMode === 'map' ? 'List view' : 'Map view'}</AppText></Pressable>
+    {(!agricultureSelected || mapPlots.length > 0) && <View pointerEvents={viewMode === 'map' ? 'auto' : 'none'} style={[styles.carousel, viewMode === 'list' && styles.hiddenMap]} onLayout={event => setCarouselHeight(event.nativeEvent.layout.height)}><PlotCarousel plots={mapPlots} selectedPlotId={resolvedSelection} onSelectPlot={selectPlot} onPressPlot={openPlot} hasMore={!serverMode && hasMore} loadingMore={loadingMoreMarkers} onLoadMore={loadMoreMarkers} /></View>}
+    <Pressable onPress={() => setViewMode(current => current === 'map' ? 'list' : 'map')} style={[styles.viewToggle, { bottom: viewMode === 'map' && (!agricultureSelected || mapPlots.length > 0) ? carouselHeight + spacing.md : spacing.xl }]}>{viewMode === 'map' ? <List size={18} color={colors.primary} /> : <MapIcon size={18} color={colors.primary} />}<AppText>{viewMode === 'map' ? 'List view' : 'Map view'}</AppText></Pressable>
     {agricultureSelected && !loading && !error && matchingPlots.length === 0 &&
       <View pointerEvents="box-none" style={styles.agricultureEmpty}>
         <AgricultureEmptyState hasListings={agricultureRecords.length > 0} onClear={clearFilters} />

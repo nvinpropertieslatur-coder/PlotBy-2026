@@ -4,6 +4,8 @@ import { PropertyAccessError } from './propertyAccess';
 export const propertyOwnerColumn = 'user_id';
 export const REGULAR_TABLE = 'properties';
 export const AGRICULTURE_TABLE = 'agricultural_properties';
+// Enable only after 20261211_server_pagination_rpc.sql has been applied and verified.
+export const SERVER_PAGINATION_RPC_ENABLED = true;
 
 const isAgricultureType = value => String(value || '').replace(/[\s_-]/g, '').toLowerCase() === 'agriculturalland';
 const tableFor = ({ propertyType, sourceTable } = {}) => sourceTable === AGRICULTURE_TABLE || isAgricultureType(propertyType) ? AGRICULTURE_TABLE : REGULAR_TABLE;
@@ -99,6 +101,45 @@ export async function getProperties() {
     const status = String(row.status || '').toLowerCase();
     return row.archived !== true && row.is_archived !== true && !['archived', 'deleted', 'inactive', 'draft'].includes(status);
   });
+}
+
+function normalizeRpcPage(data) {
+  const row = Array.isArray(data) ? data[0] : data;
+  const rows = Array.isArray(row?.data) ? row.data : [];
+  return { rows, totalCount: Number.isFinite(Number(row?.total_count)) ? Number(row.total_count) : 0 };
+}
+
+function normalizeRpcMarkers(data, table) {
+  return (Array.isArray(data) ? data : []).filter(marker => marker?.id != null).map(marker => ({
+    ...marker,
+    id: String(marker.id),
+    source_table: table,
+    property_type: table === AGRICULTURE_TABLE ? 'agriculturalLand' : 'plot',
+  }));
+}
+
+export async function getPropertiesPage({ filters = {}, page = 0, pageSize = 10, sort = 'recommended' } = {}) {
+  const { data, error } = await supabase.rpc('plotby_properties_page', {
+    p_filters: filters, p_page: page, p_page_size: pageSize, p_sort: sort,
+  });
+  if (error) throwDatabaseError(error, REGULAR_TABLE);
+  return normalizeRpcPage(data);
+}
+
+export async function getAgriculturePropertiesPage({ filters = {}, page = 0, pageSize = 10, sort = 'recommended' } = {}) {
+  const { data, error } = await supabase.rpc('plotby_agricultural_properties_page', {
+    p_filters: filters, p_page: page, p_page_size: pageSize, p_sort: sort,
+  });
+  if (error) throwDatabaseError(error, AGRICULTURE_TABLE);
+  return normalizeRpcPage(data);
+}
+
+export async function getPropertyMarkers({ agriculture = false, filters = {}, sort = 'recommended' } = {}) {
+  const functionName = agriculture ? 'plotby_agricultural_properties_markers' : 'plotby_properties_markers';
+  const args = agriculture ? { p_filters: filters } : { p_filters: filters, p_sort: sort };
+  const { data, error } = await supabase.rpc(functionName, args);
+  if (error) throwDatabaseError(error, agriculture ? AGRICULTURE_TABLE : REGULAR_TABLE);
+  return normalizeRpcMarkers(data, agriculture ? AGRICULTURE_TABLE : REGULAR_TABLE);
 }
 
 export async function getPropertyWorkspace() {
