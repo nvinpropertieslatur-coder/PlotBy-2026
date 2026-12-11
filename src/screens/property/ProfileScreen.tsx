@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
-import { CalendarDays, UserRound } from 'lucide-react-native';
+import { Camera, CalendarDays, UserRound } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -62,7 +62,6 @@ function pickerDate(key) {
 
 const ProfileScreen = ({
   onBack,
-  onSignIn,
 }) => {
 
   /* =====================================================
@@ -75,16 +74,13 @@ const ProfileScreen = ({
   const [dob, setDob] =
     useState('');
 
-  const [country, setCountry] =
-    useState('');
-
-  const [city, setCity] =
-    useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [region, setRegion] = useState('');
+  const [postalCode, setPostalCode] = useState('');
   const [userId, setUserId] = useState(null);
   const [photo, setPhoto] = useState(null);
   const [draftDate, setDraftDate] = useState(null);
-  const [requiresSignIn, setRequiresSignIn] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -116,13 +112,21 @@ const [checkScale] = useState(
       try {
         setLoading(true);
         setLoadError('');
-        setRequiresSignIn(false);
         const { data: { user }, error } = await supabase.auth.getUser();
         if (!active) return;
         if (!user) {
           const signedOut = error?.name === 'AuthSessionMissingError' || !error;
-          setRequiresSignIn(signedOut);
-          setLoadError(signedOut ? 'Sign in to edit your profile.' : 'Unable to load your profile. ' + error.message);
+          if (!signedOut) throw error;
+          const localProfile = await AsyncStorage.getItem('plotby:profile');
+          const profile = localProfile ? JSON.parse(localProfile) : {};
+          if (!active) return;
+          setName(profile.full_name || '');
+          setDob(normalizeBirthDate(profile.dob));
+          setAddress(profile.address || [profile.city, profile.country].filter(Boolean).join(', '));
+          setCity(profile.city || '');
+          setRegion(profile.region || profile.country || '');
+          setPostalCode(profile.postal_code || '');
+          setPhoto(profile.avatar_url || null);
           return;
         }
         if (error) throw error;
@@ -130,8 +134,10 @@ const [checkScale] = useState(
         setUserId(user.id);
         setName(metadata.full_name || '');
         setDob(normalizeBirthDate(metadata.dob));
-        setCountry(metadata.country || '');
+        setAddress(metadata.address || [metadata.city, metadata.country].filter(Boolean).join(', '));
         setCity(metadata.city || '');
+        setRegion(metadata.region || metadata.country || '');
+        setPostalCode(metadata.postal_code || '');
         setPhoto(metadata.avatar_url || null);
         try {
           const localPhoto = await AsyncStorage.getItem('plotby:profile-photo:' + user.id);
@@ -147,10 +153,9 @@ const [checkScale] = useState(
     }
     void loadProfile();
     return () => { active = false; };
-  }, [loadAttempt]);
+  }, []);
 
   const handlePhoto = async () => {
-    if (!userId) { Alert.alert('Sign in required', 'Sign in to change your profile photo.'); return; }
     if (busy.current) return;
     busy.current = true;
     setPicking(true);
@@ -169,7 +174,7 @@ const [checkScale] = useState(
         return;
       }
       const uri = 'data:image/jpeg;base64,' + base64;
-      await AsyncStorage.setItem('plotby:profile-photo:' + userId, uri);
+      await AsyncStorage.setItem(userId ? 'plotby:profile-photo:' + userId : 'plotby:profile-photo:guest', uri);
       setPhoto(uri);
     } catch (error) {
       Alert.alert('Unable to change photo', error.message);
@@ -199,10 +204,10 @@ const [checkScale] = useState(
   }
 
   const handleSave = async () => {
-    if (busy.current || !userId) return;
-    const profile = { full_name: name.trim(), dob, country: country.trim(), city: city.trim() };
-    if (!profile.full_name || !profile.country || !profile.city) {
-      Alert.alert('Complete your profile', 'Enter your name, country or region, and city or location.');
+    if (busy.current) return;
+    const profile = { full_name: name.trim(), dob, address: address.trim(), city: city.trim(), region: region.trim(), postal_code: postalCode.trim() };
+    if (!profile.full_name || !profile.address || !profile.city) {
+      Alert.alert('Complete your profile', 'Enter your name, city, and address.');
       return;
     }
     if (!dob || normalizeBirthDate(dob) !== dob || dob > dateKey(new Date())) {
@@ -212,21 +217,34 @@ const [checkScale] = useState(
     busy.current = true;
     setSaving(true);
     try {
+      if (!userId) {
+        const localPhoto = await AsyncStorage.getItem('plotby:profile-photo:guest');
+        await AsyncStorage.setItem('plotby:profile', JSON.stringify({ ...profile, avatar_url: localPhoto || photo || null }));
+        setShowSuccess(true);
+        successScale.setValue(0.7);
+        successOpacity.setValue(0);
+        checkScale.setValue(0);
+        Animated.parallel([
+          Animated.spring(successScale, { toValue: 1, friction: 7, tension: 80, useNativeDriver: true }),
+          Animated.timing(successOpacity, { toValue: 1, duration: 250, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+        ]).start(() => Animated.spring(checkScale, { toValue: 1, friction: 4, tension: 100, useNativeDriver: true }).start());
+        return;
+      }
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (userError) throw userError;
       if (user?.id !== userId) throw new Error('The active account changed. Reopen Edit Profile and try again.');
-      const { data, error } = await supabase.auth.updateUser({ data: profile });
+      const localPhoto = await AsyncStorage.getItem('plotby:profile-photo:' + userId);
+      const profileWithPhoto = { ...profile, ...(localPhoto || photo ? { avatar_url: localPhoto || photo } : {}) };
+      const { data, error } = await supabase.auth.updateUser({ data: profileWithPhoto });
       if (error) throw error;
       if (data?.user?.id !== userId ||
-          Object.keys(profile).some(field => data.user.user_metadata?.[field] !== profile[field])) {
+          Object.keys(profileWithPhoto).some(field => data.user.user_metadata?.[field] !== profileWithPhoto[field])) {
         throw new Error('Supabase did not confirm all profile changes. Please try again.');
       }
       setName(profile.full_name);
-      setCountry(profile.country);
-      setCity(profile.city);
+      setAddress(profile.address);
     } catch (error) {
       if (error?.name === 'AuthSessionMissingError') {
-        setRequiresSignIn(true);
         setLoadError('Your session ended. Sign in to save your profile.');
       }
       Alert.alert('Unable to save profile', error.message);
@@ -324,7 +342,7 @@ const closeSuccess = () => {
             <Pressable style={styles.avatar}
               accessibilityRole="button"
               accessibilityLabel="Change profile photo"
-              disabled={loading || saving || picking || !userId}
+              disabled={loading || saving || picking}
               onPress={handlePhoto}
             >
 
@@ -332,6 +350,15 @@ const closeSuccess = () => {
                 ? <Image source={{ uri: photo }} style={styles.avatarImage} />
                 : <UserRound size={42} color={colorsV1.primaryColor} />}
 
+            </Pressable>
+            <Pressable
+              style={styles.cameraButton}
+              accessibilityRole="button"
+              accessibilityLabel="Add profile photo"
+              disabled={loading || saving || picking}
+              onPress={handlePhoto}
+            >
+              {picking ? <ActivityIndicator size="small" color={colorsV1.black} /> : <Camera size={17} color={colorsV1.black} />}
             </Pressable>
 
           </View>
@@ -363,7 +390,7 @@ const closeSuccess = () => {
 
           <ProfileField
             label="Name"
-            editable={!!userId && !loading && !saving}
+            editable={!loading && !saving}
             value={name}
             onChangeText={setName}
           />
@@ -374,7 +401,7 @@ const closeSuccess = () => {
               {...(Platform.OS === 'web' ? {} : {
                 accessibilityRole: 'button',
                 accessibilityLabel: 'Date of Birth',
-                disabled: !userId || loading || saving,
+                disabled: loading || saving,
                 onPress: openDatePicker,
               })}
               style={[styles.input, styles.dateField]}
@@ -388,7 +415,7 @@ const closeSuccess = () => {
                 'aria-label': 'Date of Birth',
                 value: dob,
                 max: todayKey,
-                disabled: !userId || loading || saving,
+                disabled: loading || saving,
                 onClick: event => {
                   try { event.currentTarget.showPicker?.(); } catch { /* Browser handles the native input. */ }
                 },
@@ -402,18 +429,36 @@ const closeSuccess = () => {
           </View>
 
           <ProfileField
-            label="Country / Region"
-            editable={!!userId && !loading && !saving}
-            value={country}
-            onChangeText={setCountry}
-            
+            label="City"
+            editable={!loading && !saving}
+            value={city}
+            onChangeText={setCity}
+            placeholder="Enter your city"
           />
 
           <ProfileField
-            label="City / Location"
-            editable={!!userId && !loading && !saving}
-            value={city}
-            onChangeText={setCity}
+            label="State / Region"
+            editable={!loading && !saving}
+            value={region}
+            onChangeText={setRegion}
+            placeholder="Enter your state or region"
+          />
+
+          <ProfileField
+            label="Postal Code"
+            editable={!loading && !saving}
+            value={postalCode}
+            onChangeText={setPostalCode}
+            placeholder="Enter your postal code"
+            autoCapitalize="none"
+          />
+
+          <ProfileField
+            label="Address"
+            editable={!loading && !saving}
+            value={address}
+            onChangeText={setAddress}
+            placeholder="Enter your address"
           />
 
         </GlassCardV1>
@@ -423,10 +468,10 @@ const closeSuccess = () => {
             ================================================= */}
 
         <ButtonV1
-          title={requiresSignIn ? "Sign In" : !loading && !userId ? "Retry Loading Profile" : saving ? "Saving…" : "Save Changes"}
+          title={saving ? "Saving…" : "Save"}
           icon={saving ? <ActivityIndicator color={colorsV1.backgroundColor} /> : null}
           disabled={loading || saving || picking}
-          onPress={requiresSignIn ? onSignIn : !userId ? () => setLoadAttempt(value => value + 1) : handleSave}
+          onPress={handleSave}
           style={styles.saveButton}
         />
 
@@ -792,6 +837,20 @@ const styles = StyleSheet.create({
   },
 
   avatarImage: { width: 88, height: 88, borderRadius: 44 },
+  cameraButton: {
+    position: 'absolute',
+    right: -2,
+    bottom: 0,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colorsV1.primaryColor,
+    borderWidth: 3,
+    borderColor: colorsV1.backgroundColor,
+    zIndex: 2,
+  },
   form: { flex: 1 },
 
 

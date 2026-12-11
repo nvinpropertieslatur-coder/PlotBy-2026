@@ -8,14 +8,12 @@ import colors from '../../theme/colors.v1';
 import ScreenHeaderV1 from '../../components/ScreenHeaderV1';
 
 const questions = [
-  ['What is PlotBy?', 'PlotBy is a real-estate platform that helps users discover properties, explore property details, and manage their property listings in one place.'],
-  ['How can I add a property?', 'Navigate to the Add Property section, select the appropriate property type, enter the required property details, and submit your listing.'],
-  ['How can I view my added properties?', 'Open My Properties to view and manage your submitted property listings.'],
-  ['What does Verified and Unverified mean?', "Verified properties are listings that have completed the platform's verification process. Unverified properties are listings that have not yet completed verification."],
-  ['How can I edit my profile?', 'Open the hamburger menu, select Edit Profile, update your personal information, and tap Save Changes.'],
-  ['How can I manage my subscription?', 'Open the hamburger menu and select Subscription to view available plans and subscription information.'],
-  ['How can I save favourite properties?', 'Open a property listing and use the Favourite option to save it. You can access saved properties from the Favourite section.'],
-  ['How can I contact support?', 'Use the Contact Support section to get assistance with account access, property listings, verification, subscriptions, or other PlotBy-related issues.'],
+  ['How do I post a property?', 'Open Add Property, choose the property type, complete the requested details, and submit the listing.'],
+  ['How do I manage my properties?', 'Open My Properties from the profile menu to view and edit listings connected to your account.'],
+  ['How does verification work?', 'A PlotBy verification agent reviews submitted information. The listing stays pending until the agent completes the review.'],
+  ['Where are Saved Properties?', 'Open a property and tap the bookmark icon. Your saved listings are available from Saved Properties in the profile menu.'],
+  ['How do subscriptions work?', 'Open Subscription from the profile menu to review the plans currently available in the app.'],
+  ['How do I manage my account?', 'Open Edit Profile from the profile menu to update the personal information available in the app.'],
 ];
 
 const email = process.env.EXPO_PUBLIC_SUPPORT_EMAIL?.trim() || '';
@@ -42,7 +40,7 @@ export default function HelpScreen({ navigation }) {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
         <ScreenHeaderV1 title="Help & Support" onBack={() => navigation.goBack()} />
         <View style={styles.intro}>

@@ -43,7 +43,7 @@ export default function PropertyWorkspace({ navigation }) {
       onAgentLogin={() => navigation.navigate('SignIn')}
       onBuilderLogin={() => navigation.navigate('SignIn')}
 
-      onSavedProperties={() => navigation.navigate('SavedPlots')}
+      onSettings={() => navigation.navigate('Settings')}
       onHelp={() => navigation.navigate('Help')}
 
       onLogout={async () => {

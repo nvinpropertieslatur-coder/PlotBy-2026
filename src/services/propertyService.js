@@ -79,7 +79,10 @@ async function selectRows(table, configure = query => query) {
 }
 
 export async function getProperties() {
-  const [regularResult, agricultureResult] = await Promise.allSettled([selectRows(REGULAR_TABLE), selectRows(AGRICULTURE_TABLE)]);
+  const [regularResult, agricultureResult] = await Promise.allSettled([
+    selectRows(REGULAR_TABLE),
+    selectRows(AGRICULTURE_TABLE),
+  ]);
   if (regularResult.status === 'rejected' && agricultureResult.status === 'rejected') {
     throw regularResult.reason || agricultureResult.reason;
   }

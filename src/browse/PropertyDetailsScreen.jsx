@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getPropertyDetails, deleteProperty } from '../services/propertyService';
+import { isFavouriteProperty, toggleFavouriteProperty } from '../services/favouritePropertyStore';
 import { supabase } from '../lib/supabase';
 import { AppText } from './components/ui';
 import { colors, radius, spacing } from './theme';
@@ -21,8 +22,8 @@ export default function PropertyDetailsScreen({ route, navigation }) {
     if (incomingPlot) {
       return {
         id: incomingPlot.id,
-        title: incomingPlot.title || incomingPlot.propertyType || 'Property',
-        property_type: incomingPlot.propertyType || incomingPlot.type || 'Property',
+        title: incomingPlot.title || incomingPlot.property_title || incomingPlot.property_name || incomingPlot.propertyType || incomingPlot.property_type || 'Property',
+        property_type: incomingPlot.propertyType || incomingPlot.property_type || incomingPlot.type || 'Property',
         total_amount: incomingPlot.finalAmount ?? incomingPlot.total_amount ?? (incomingPlot.areaSqft && incomingPlot.ratePerSqft ? incomingPlot.areaSqft * incomingPlot.ratePerSqft : undefined),
         rate_per_sqft: incomingPlot.ratePerSqft ?? incomingPlot.rate_per_sqft,
         total_area: incomingPlot.areaSqft ?? incomingPlot.total_area,
@@ -45,7 +46,6 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         contact_name: incomingPlot.contact_name || incomingPlot.contactName,
         contact_number: incomingPlot.contact_number || incomingPlot.contactNumber,
         contact_role: incomingPlot.contact_role,
-        verification_status: incomingPlot.verification_status,
         land_type: incomingPlot.land_type,
         road_access: incomingPlot.road_access,
         water_sources: incomingPlot.water_sources,
@@ -68,30 +68,30 @@ export default function PropertyDetailsScreen({ route, navigation }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  const load = async () => {
-    if (!record && !incomingPlot) setMessage('Loading property…');
+  const load = useCallback(async () => {
+    if (!incomingPlot) setMessage('Loading property…');
     setShowNetworkModal(false);
     try {
-      const result = await getPropertyDetails(route.params.propertyId, route.params?.sourceTable || record?.source_table);
+      const result = await getPropertyDetails(route.params.propertyId, route.params?.sourceTable || incomingPlot?.source_table);
       if (result?.property) {
         setRecord(result.property);
         setMode(result.mode);
         setCanManage(result.canManage);
         setMessage('');
-      } else if (!record && !incomingPlot) {
+      } else if (!incomingPlot) {
         setMessage('Property is not available in this workspace.');
       }
     } catch (error) {
       if (isNetworkError(error)) {
         setShowNetworkModal(true);
-        if (!record && !incomingPlot) setMessage('');
-      } else if (!record && !incomingPlot) {
+        if (!incomingPlot) setMessage('');
+      } else if (!incomingPlot) {
         setMessage(error?.message || 'Unable to load property.');
       }
     } finally {
       setRetrying(false);
     }
-  };
+  }, [incomingPlot, route.params]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -103,7 +103,29 @@ export default function PropertyDetailsScreen({ route, navigation }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [route.params.propertyId]));
+  }, [load]));
+
+  useEffect(() => {
+    const item = record || incomingPlot;
+    if (!item) return;
+    let active = true;
+    void isFavouriteProperty(item).then(value => {
+      if (active) setBookmarked(value);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [record, incomingPlot]);
+
+  const toggleBookmark = async () => {
+    const item = record || incomingPlot;
+    if (!item) return;
+    try {
+      const saved = await toggleFavouriteProperty(item);
+      setBookmarked(saved);
+    } catch (error) {
+      if (Platform.OS === 'web') window.alert(error.message);
+      else Alert.alert('Unable to update saved properties', error.message);
+    }
+  };
 
   const title = record?.title || record?.property_title || record?.property_name || 'Property';
   const type = record?.property_type || record?.type || 'Property';
@@ -149,7 +171,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
           <View style={styles.status}>
             <AppText style={styles.statusText}>{record?.status || (record?.verified ? 'Verified' : 'Available')}</AppText>
           </View>
-          <Pressable onPress={() => setBookmarked(value => !value)} style={styles.iconButton} accessibilityLabel="Bookmark property">
+          <Pressable onPress={toggleBookmark} style={styles.iconButton} accessibilityRole="button" accessibilityLabel={bookmarked ? 'Remove from saved properties' : 'Save property'}>
             <MaterialCommunityIcons name={bookmarked ? 'bookmark' : 'bookmark-outline'} size={22} color={colors.primary} />
           </Pressable>
         </View>
@@ -250,6 +272,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         onCancel={() => setShowDeleteModal(false)}
         danger={true}
       />
+
     </SafeAreaView>
   );
 }
@@ -290,5 +313,5 @@ const styles = StyleSheet.create({
   detail: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: spacing.sm },
   detailValue: { flex: 1, textAlign: 'right' },
   description: { lineHeight: 22 },
-  delete: { padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, alignItems: 'center' }
+  delete: { padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface, alignItems: 'center' },
 });

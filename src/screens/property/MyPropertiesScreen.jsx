@@ -54,8 +54,7 @@ const MyPropertiesScreen = ({
   onProfilePress,
   onEditProfile,
   onSubscription,
-  onSavedProperties,
-  onHelp,
+  onSettings,
   onLogout,
 }) => {
   const [properties, setProperties] = useState([]);
@@ -189,7 +188,6 @@ const MyPropertiesScreen = ({
         typeof property.status === 'string'
           ? property.status.toLowerCase()
           : '';
-
       const typeValue =
         property.property_type || property.type;
 
@@ -217,17 +215,8 @@ const MyPropertiesScreen = ({
           ? ''
           : `${property.total_area} sq.ft.`.toLowerCase();
 
-      const isUnverified = [
-        'pending',
-        'pending_verification',
-        'rejected',
-        'unverified',
-      ].includes(status);
-
-      const matchesFilter =
-        activeFilter === 'all' ||
-        status === activeFilter ||
-        (activeFilter === 'unverified' && isUnverified);
+      const isUnverified = ['pending', 'pending_verification', 'rejected', 'unverified'].includes(status);
+      const matchesFilter = activeFilter === 'all' || status === activeFilter || (activeFilter === 'unverified' && isUnverified);
 
       const matchesSearch =
         !searchText ||
@@ -551,20 +540,11 @@ const MyPropertiesScreen = ({
             />
 
             <MenuOption
-              icon="♡"
-              title="Favourite"
+              icon="⚙"
+              title="Settings"
               onPress={() => {
                 setMenuOpen(false);
-                onSavedProperties?.();
-              }}
-            />
-
-            <MenuOption
-              icon="?"
-              title="Help & Support"
-              onPress={() => {
-                setMenuOpen(false);
-                onHelp?.();
+                onSettings?.();
               }}
             />
 
@@ -577,6 +557,7 @@ const MyPropertiesScreen = ({
                 onLogout?.();
               }}
             />
+
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -901,7 +882,6 @@ const styles = StyleSheet.create({
   propertyList: {
     gap: 14,
   },
-
   emptyCard: {
     alignItems: 'center',
     justifyContent: 'center',
