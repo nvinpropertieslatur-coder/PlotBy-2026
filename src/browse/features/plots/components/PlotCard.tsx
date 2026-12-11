@@ -7,7 +7,7 @@ import { AppText } from "@/src/browse/components/ui";
 import { colors, spacing } from "@/src/browse/theme";
 import type { Plot } from "@/src/browse/features/map/types";
 
-import { formatPriceInLakhsCrores } from "../../../../utils/priceFormatter";
+import { formatCompactIndianCurrency, formatPriceInLakhsCrores } from "../../../../utils/priceFormatter";
 import {
   formatINR,
   formatPlotArea,
@@ -60,11 +60,16 @@ export const PlotCard = memo(function PlotCard({
   const basePrice = plot.areaSqft * plot.ratePerSqft;
   const agriculture = plot.propertyType === 'agriculturalLand';
   const storedArea = (plot as PlotWithDimensions & { total_area?: number; area_unit?: string; rate_per_unit?: number });
+  const agricultureRecord = plot as PlotWithDimensions & {
+    title?: string;
+    discount_percent?: number | string | null;
+    total_amount?: number | string | null;
+  };
   const areaLabel = agriculture && storedArea.total_area != null
     ? `${storedArea.total_area.toLocaleString('en-IN')} ${storedArea.area_unit || 'acre'}`
     : formatPlotArea(plot.areaSqft);
   const rateLabel = agriculture && storedArea.rate_per_unit != null
-    ? `₹${storedArea.rate_per_unit.toLocaleString('en-IN')} / ${storedArea.area_unit || 'acre'}`
+    ? `${formatCompactIndianCurrency(storedArea.rate_per_unit)} / ${storedArea.area_unit || 'acre'}`
     : formatRatePerSqft(plot.ratePerSqft);
 
   const finalPrice = plot.finalAmount ?? basePrice;
@@ -100,7 +105,7 @@ export const PlotCard = memo(function PlotCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View property details, ${areaLabel}, ${displayPrice(finalPrice)}`}
+      accessibilityLabel={`View property details, ${areaLabel}, ${agriculture ? formatCompactIndianCurrency(agricultureRecord.total_amount) : displayPrice(finalPrice)}`}
       onPress={onPress}
       style={[
         styles.card,
@@ -116,6 +121,31 @@ export const PlotCard = memo(function PlotCard({
      
 
       {/* Main two-column layout */}
+      {agriculture ? (
+        <View style={styles.infoRow}>
+          <View style={styles.sizeColumn}>
+          <AppText style={styles.dimensions} numberOfLines={1} adjustsFontSizeToFit>
+            {agricultureRecord.title || "Agricultural property"}
+          </AppText>
+          <AppText style={styles.area} numberOfLines={1} adjustsFontSizeToFit>
+            {areaLabel}
+          </AppText>
+          </View>
+          <View style={styles.priceColumn}>
+            <AppText style={styles.rate} numberOfLines={1} adjustsFontSizeToFit>{rateLabel}</AppText>
+            <View style={styles.discountBadge}>
+              <MaterialCommunityIcons name="tag-outline" size={12} color="#101010" />
+              <AppText style={styles.discountText}>
+                {agricultureRecord.discount_percent != null ? `${agricultureRecord.discount_percent}% OFF` : "DISCOUNT N/A"}
+              </AppText>
+            </View>
+            <AppText style={styles.finalLabel}>FINAL TOTAL AMOUNT</AppText>
+            <AppText style={styles.finalPrice} numberOfLines={1} adjustsFontSizeToFit>
+              {agricultureRecord.total_amount != null ? formatCompactIndianCurrency(agricultureRecord.total_amount) : "Price unavailable"}
+            </AppText>
+          </View>
+        </View>
+      ) : (
       <View style={styles.infoRow}>
 
         {/* LEFT: PLOT SIZE */}
@@ -225,13 +255,14 @@ export const PlotCard = memo(function PlotCard({
           )}
         </View>
       </View>
+      )}
 
       {/* Bottom action */}
       <View style={styles.divider} />
 
       <View style={styles.footer}>
         <AppText style={styles.footerText}>
-          VIEW PLOT DETAILS
+          {agriculture ? 'VIEW SHETI DETAILS' : 'VIEW PLOT DETAILS'}
         </AppText>
 
         <MaterialCommunityIcons

@@ -8,7 +8,11 @@ const numeric = (value: unknown): number | undefined => {
 export function propertyToPlot(record: PropertyRecord, options?: { allowMissingCoordinates?: boolean }): Plot | null {
  const latitude = numeric(record.latitude), longitude = numeric(record.longitude);
  if (!options?.allowMissingCoordinates && (latitude === undefined || longitude === undefined || Math.abs(latitude) > 90 || Math.abs(longitude) > 180)) return null;
- const facing = Array.isArray(record.facing) ? record.facing.filter((item): item is string => typeof item === 'string') : [];
+ const facing = Array.isArray(record.facing)
+   ? record.facing.filter((item): item is string => typeof item === 'string')
+   : typeof record.facing === 'string'
+     ? record.facing.split(',').map(value => value.trim()).filter(Boolean)
+     : [];
  const images = Array.isArray(record.images) ? record.images.filter((item): item is string => typeof item === 'string') : [];
  const status = record.status;
  const agriculture = text(record.property_type) === 'agriculturalLand' || text(record.source_table) === 'agricultural_properties';

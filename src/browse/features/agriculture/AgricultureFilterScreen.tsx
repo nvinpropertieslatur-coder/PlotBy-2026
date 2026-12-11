@@ -110,7 +110,10 @@ export function AgricultureFilterScreen({ applied, records, loading, error, onAp
           </Pressable>)}
         </ScrollView>
         <ScrollView key={category} style={styles.flex} contentContainerStyle={styles.panel} keyboardShouldPersistTaps="handled">
-          <AppText variant="title">{category}</AppText>
+          <View style={styles.panelHeading}>
+            <AppText variant="title">{category}</AppText>
+            <AppText variant="caption" muted>Refine your Sheti listings</AppText>
+          </View>
           {category === 'Location' && <>
             <FilterInput label="Address, city or PIN" value={filters.query} onChange={query => update({ query })} />
             <FilterInput label="State" value={filters.state} onChange={state => update({ state })} />
@@ -190,9 +193,10 @@ const styles = StyleSheet.create({
   category: { minHeight: 62, borderLeftWidth: 3, borderLeftColor: 'transparent', paddingHorizontal: 8, paddingVertical: 8, gap: 4, justifyContent: 'center' },
   active: { borderLeftColor: green, backgroundColor: '#7CFF3D18' },
   green: { color: '#A8FF60' },
-  panel: { gap: 12, padding: 12, paddingBottom: 28, width: '100%', maxWidth: 580 },
-  locate: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  footer: { gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: border, backgroundColor: '#FFFFFF08' },
+  panel: { gap: 14, padding: 16, paddingBottom: 32, width: '100%', maxWidth: 580 },
+  panelHeading: { gap: 3, paddingBottom: 2 },
+  locate: { minHeight: 46, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: border, borderRadius: 12, backgroundColor: '#FFFFFF08' },
+  footer: { gap: 10, padding: 14, borderTopWidth: 1, borderTopColor: border, backgroundColor: '#FFFFFF08' },
   status: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   actions: { flexDirection: 'row', gap: 10 },
   apply: { flex: 1, minHeight: 46, justifyContent: 'center', alignItems: 'center', backgroundColor: green, borderRadius: 14 },

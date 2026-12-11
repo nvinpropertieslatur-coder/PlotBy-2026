@@ -49,7 +49,7 @@ class SupabaseAuthService {
 
   /**
    * Finds or creates a user by verified phone number and returns user + Supabase session
-   */
+  */
   async authenticateUserByPhone(phone) {
     this.initClients();
     const formattedPhone = this.formatPhoneWithPlus(phone);

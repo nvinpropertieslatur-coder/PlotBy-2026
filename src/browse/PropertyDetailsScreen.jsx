@@ -7,7 +7,7 @@ import { getPropertyDetails, deleteProperty } from '../services/propertyService'
 import { supabase } from '../lib/supabase';
 import { AppText } from './components/ui';
 import { colors, radius, spacing } from './theme';
-import { formatPriceInLakhsCrores, formatRatePerSqft } from '../utils/priceFormatter';
+import { formatCompactIndianCurrency, formatPriceInLakhsCrores, formatRatePerSqft } from '../utils/priceFormatter';
 import { isNetworkError } from '../utils/networkUtils';
 import { NetworkErrorModal, ActionConfirmModal } from '../components/modals';
 
@@ -110,6 +110,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
   const location = [record?.address, record?.city, record?.pincode].filter(Boolean).join(', ');
   const facing = Array.isArray(record?.facing) ? record.facing.join(', ') : record?.facing;
   const isAgriculture = record?.source_table === 'agricultural_properties' || record?.property_type === 'agriculturalLand';
+  const formatDisplayedPrice = value => isAgriculture ? formatCompactIndianCurrency(value) : formatPriceInLakhsCrores(value);
 
   const remove = async () => {
     try {
@@ -161,13 +162,13 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <AppText variant="title">{title}</AppText>
               <AppText style={styles.type}>{type}</AppText>
               <AppText muted>{location || 'Location not provided'}</AppText>
-              <AppText style={styles.price}>{formatPriceInLakhsCrores(record.total_amount)}</AppText>
+              <AppText style={styles.price}>{formatDisplayedPrice(record.total_amount)}</AppText>
             </View>
             <Section title="Property specifications">
               <Detail label="Total area" value={record.total_area ? `${record.total_area} ${isAgriculture ? record.area_unit || 'acre' : 'sq.ft.'}` : null} />
               <Detail label="Length" value={record.length} />
               <Detail label="Width" value={record.width} />
-              <Detail label={isAgriculture ? `Rate per ${record.area_unit || 'acre'}` : 'Rate per sq.ft.'} value={isAgriculture ? formatPriceInLakhsCrores(record.rate_per_unit) : formatRatePerSqft(record.rate_per_sqft)} />
+              <Detail label={isAgriculture ? `Rate per ${record.area_unit || 'acre'}` : 'Rate per sq.ft.'} value={isAgriculture ? formatDisplayedPrice(record.rate_per_unit) : formatRatePerSqft(record.rate_per_sqft)} />
               {isAgriculture && <Detail label="Discount" value={record.discount_percent == null ? null : `${record.discount_percent}%`} />}
               <Detail label="Facing" value={facing} />
             </Section>
@@ -188,10 +189,10 @@ export default function PropertyDetailsScreen({ route, navigation }) {
                 <Detail label="Land type" value={record.land_details.land_type} />
                 <Detail label="Road access" value={record.land_details.road_type} />
                 <Detail label="Land area" value={`${record.land_details.acres || 0} Acre, ${record.land_details.guntha || 0} Guntha`} />
-                <Detail label="Rate per acre" value={formatPriceInLakhsCrores(record.land_details.rate_per_acre)} />
-                <Detail label="Basic price" value={formatPriceInLakhsCrores(record.land_details.basic_price)} />
+                <Detail label="Rate per acre" value={formatDisplayedPrice(record.land_details.rate_per_acre)} />
+                <Detail label="Basic price" value={formatDisplayedPrice(record.land_details.basic_price)} />
                 <Detail label="Discount" value={record.land_details.discount == null ? null : `${record.land_details.discount}%`} />
-                <Detail label="Final land price" value={formatPriceInLakhsCrores(record.land_details.final_price)} />
+                <Detail label="Final land price" value={formatDisplayedPrice(record.land_details.final_price)} />
                 {(record.land_details.water_sources || []).map((source, index) => (
                   <Detail key={`${source.type}-${index}`} label={source.type} value={source.quantity || 0} />
                 ))}

@@ -31,7 +31,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 /**
  * Helper to parse JSON request bodies
- */
+**/
 function parseJsonBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';

@@ -36,8 +36,6 @@ export function PlotCarousel({
   const isLoadMoreItem = (item: WheelItem): item is LoadMoreItem => "loadMore" in item;
   const listRef = useRef<FlatList<WheelItem>>(null);
   const userScrolling = useRef(false);
-  const lastHapticIndex = useRef<number | null>(null);
-  const hapticInFlight = useRef(false);
   const lastOffset = useRef(0);
   const endDragTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastUserSelection = useRef<string | undefined>(undefined);
@@ -59,19 +57,7 @@ export function PlotCarousel({
     },
     [],
   );
-  const playHaptic = (kind: "tick" | "tap") => {
-    if (hapticInFlight.current) return;
-    hapticInFlight.current = true;
-    const request =
-      kind === "tick"
-        ? Haptics.selectionAsync()
-        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    void request
-      .catch(() => {})
-      .finally(() => {
-        hapticInFlight.current = false;
-      });
-  };
+  const playTapHaptic = () => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
   if (!plots.length)
     return (
       <View style={styles.empty}>
@@ -116,11 +102,6 @@ export function PlotCarousel({
               if (endDragTimer.current) clearTimeout(endDragTimer.current);
               userScrolling.current = true;
               lastUserSelection.current = selectedPlotId;
-              lastHapticIndex.current = getCenteredPlotIndex(
-                lastOffset.current,
-                step,
-                wheelItems.length,
-              );
             }}
             onScrollEndDrag={() => {
               endDragTimer.current = setTimeout(() => {
@@ -149,10 +130,6 @@ export function PlotCarousel({
                   lastUserSelection.current = centeredPlot.id;
                   onSelectPlot(centeredPlot.id);
                 }
-                if (centeredIndex !== lastHapticIndex.current) {
-                  lastHapticIndex.current = centeredIndex;
-                  playHaptic("tick");
-                }
               }
             }}
             getItemLayout={(_, itemIndex) => ({
@@ -175,7 +152,7 @@ export function PlotCarousel({
             }}
             renderItem={({ item, index: itemIndex }) => isLoadMoreItem(item) ? (
               <View style={{ width: step, alignItems: "center" }}>
-                <Pressable accessibilityRole="button" accessibilityLabel="Load more properties" accessibilityState={{ busy: loadingMore, disabled: loadingMore }} disabled={loadingMore} onPress={() => { playHaptic("tap"); onLoadMore?.(); }} style={({ pressed }) => [styles.loadMoreCircle, { width: size, height: size, borderRadius: size / 2 }, pressed && styles.loadMorePressed]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Load more properties" accessibilityState={{ busy: loadingMore, disabled: loadingMore }} disabled={loadingMore} onPress={() => { playTapHaptic(); onLoadMore?.(); }} style={({ pressed }) => [styles.loadMoreCircle, { width: size, height: size, borderRadius: size / 2 }, pressed && styles.loadMorePressed]}>
                   {loadingMore ? <ActivityIndicator color="#8CFF32" /> : <AppText style={styles.loadMorePlus}>+</AppText>}
                 </Pressable>
                 <AppText style={styles.loadMoreLabel}>More</AppText>
@@ -191,7 +168,7 @@ export function PlotCarousel({
                 onPress={() => {
                   userScrolling.current = false;
                   lastUserSelection.current = undefined;
-                  playHaptic("tap");
+                  playTapHaptic();
                   onSelectPlot(item.id);
                 }}
               />

@@ -73,6 +73,41 @@ export function formatPriceInLakhsCrores(value, options = {}) {
   return `${prefix}${Math.round(absAmount).toLocaleString('en-IN')}`;
 }
 
+/** Compact Indian units without converting a mixed Crore/Lakh amount to a
+ * decimal crore (for example, 17,600,000 -> ₹1 Cr 76 Lakh). */
+export function formatCompactIndianCurrency(value, fallback = 'Price unavailable') {
+  if (value === null || value === undefined || value === '') return fallback;
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return fallback;
+  if (amount === 0) return '₹0';
+  const sign = amount < 0 ? '-₹' : '₹';
+  const absAmount = Math.abs(amount);
+  if (absAmount >= 100000 && absAmount < 10000000) {
+    const lakh = Number((absAmount / 100000).toFixed(2));
+    return `${sign}${lakh.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Lakh`;
+  }
+  if (absAmount < 100000) {
+    if (absAmount >= 1000) {
+      const thousand = Number((absAmount / 1000).toFixed(2));
+      return `${sign}${thousand.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Thousand`;
+    }
+    return `${sign}${Math.round(absAmount).toLocaleString('en-IN')}`;
+  }
+  let remaining = Math.abs(amount);
+  const parts = [];
+  const crore = Math.floor(remaining / 10000000);
+  remaining -= crore * 10000000;
+  const lakh = Math.floor(remaining / 100000);
+  remaining -= lakh * 100000;
+  const thousand = Math.floor(remaining / 1000);
+  remaining -= thousand * 1000;
+  if (crore) parts.push(`${crore.toLocaleString('en-IN')} Cr`);
+  if (lakh) parts.push(`${lakh.toLocaleString('en-IN')} Lakh`);
+  if (thousand) parts.push(`${thousand.toLocaleString('en-IN')} Thousand`);
+  if (remaining) parts.push(remaining.toLocaleString('en-IN'));
+  return `${sign}${parts.join(' ') || '0'}`;
+}
+
 /**
  * Format rate per square foot separately from total property price.
  *

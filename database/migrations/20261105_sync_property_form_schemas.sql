@@ -1,6 +1,3 @@
--- PlotBy Add/Edit Property schema synchronization.
--- Additive and idempotent: does not delete/recreate tables, rows, policies,
--- grants, relationships, or existing constraints.
 begin;
 
 -- Fields submitted by regular Plot/Flat/Apartment/Row House/House/Shop/Office.

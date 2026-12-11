@@ -13,6 +13,7 @@ import Animated, {
 import { AppText } from "@/src/browse/components/ui";
 import { colors } from "@/src/browse/theme";
 import type { Plot } from "@/src/browse/features/map/types";
+import { formatCompactIndianCurrency } from "@/src/utils/priceFormatter";
 
 type PlotWheelItemProps = {
   plot: Plot;
@@ -24,10 +25,11 @@ type PlotWheelItemProps = {
   onPress: () => void;
 };
 
-function formatTotalPrice(value: number): string {
+function formatTotalPrice(value: number, agriculture: boolean): string {
   if (!Number.isFinite(value)) {
     return "N/A";
   }
+  if (agriculture) return formatCompactIndianCurrency(value, "N/A");
 
   if (value >= 10000000) {
     return `₹${(value / 10000000).toLocaleString("en-IN", {
@@ -91,7 +93,7 @@ export const PlotWheelItem = memo(function PlotWheelItem({
     plot.finalAmount ??
     plot.areaSqft * plot.ratePerSqft;
 
-  const formattedPrice = formatTotalPrice(totalPrice);
+  const formattedPrice = formatTotalPrice(totalPrice, plot.propertyType === "agriculturalLand");
 
   const formattedArea =
     `${plot.areaSqft.toLocaleString("en-IN")} sqft`;
