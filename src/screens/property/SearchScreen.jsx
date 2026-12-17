@@ -15,11 +15,7 @@ const TYPES = [
   { key: 'regular', label: 'Plots' },
   { key: 'agriculture', label: 'Agriculture' },
 ];
-const SORTS = [
-  { key: 'latest', label: 'Latest' },
-  { key: 'price-asc', label: 'Price: Low to High' },
-  { key: 'price-desc', label: 'Price: High to Low' },
-];
+
 export default function SearchScreen({ navigation }) {
   const [properties, setProperties] = useState([]);
   const [query, setQuery] = useState('');
@@ -82,32 +78,6 @@ export default function SearchScreen({ navigation }) {
             ))}
           </View>
         </View>
-
-        <View style={styles.section}>
-          <AppText style={styles.label}>Price range · ₹</AppText>
-          <View style={styles.rangeRow}>
-            <RangeInput value={minPrice} onChangeText={setMinPrice} placeholder="Minimum price" accessibilityLabel="Minimum price" />
-            <RangeInput value={maxPrice} onChangeText={setMaxPrice} placeholder="Maximum price" accessibilityLabel="Maximum price" />
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <AppText style={styles.label}>Area range · sq.ft.</AppText>
-          <View style={styles.rangeRow}>
-            <RangeInput value={minArea} onChangeText={setMinArea} placeholder="Minimum area" accessibilityLabel="Minimum area in square feet" />
-            <RangeInput value={maxArea} onChangeText={setMaxArea} placeholder="Maximum area" accessibilityLabel="Maximum area in square feet" />
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <AppText style={styles.label}>Sort by</AppText>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortRow}>
-            {SORTS.map(option => (
-              <Choice key={option.key} label={option.label} selected={sort === option.key} onPress={() => setSort(option.key)} />
-            ))}
-          </ScrollView>
-        </View>
-
         <View style={styles.resultsHeader}>
           <AppText style={styles.resultsTitle}>Results</AppText>
           {!loading && !error && <AppText style={styles.subtitle}>{results.length} found</AppText>}

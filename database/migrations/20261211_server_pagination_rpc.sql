@@ -33,6 +33,8 @@ with filtered as (
       or (p_filters->>'verification' = 'verified' and lower(coalesce(p.status, '')) = 'verified')
       or (p_filters->>'verification' = 'unverified' and lower(coalesce(p.status, '')) <> 'verified'))
     and (coalesce((p_filters->>'rera')::boolean, false) is false or p.maha_rera_registered is true)
+    and (nullif(trim(p_filters->>'recentlyAdded'), '') is null or p.created_at >= now() - case p_filters->>'recentlyAdded' when '24h' then interval '24 hours' when '7d' then interval '7 days' when '15d' then interval '15 days' when '30d' then interval '30 days' else interval '0 seconds' end)
+    and (nullif(trim(p_filters->>'propertyAddedBy'), '') is null or (p_filters->>'propertyAddedBy' = 'agent' and lower(trim(coalesce(p.contact_role, ''))) = 'agent') or (p_filters->>'propertyAddedBy' = 'builder' and lower(trim(coalesce(p.contact_role, ''))) in ('builder', 'developer')))
 ), counted as (
   select filtered.*, count(*) over() as n from filtered
 ), page as (
@@ -77,6 +79,8 @@ where p.latitude between -90 and 90 and p.longitude between -180 and 180
     or (p_filters->>'verification' = 'verified' and lower(coalesce(p.status, '')) = 'verified')
     or (p_filters->>'verification' = 'unverified' and lower(coalesce(p.status, '')) <> 'verified'))
   and (coalesce((p_filters->>'rera')::boolean, false) is false or p.maha_rera_registered is true)
+  and (nullif(trim(p_filters->>'recentlyAdded'), '') is null or p.created_at >= now() - case p_filters->>'recentlyAdded' when '24h' then interval '24 hours' when '7d' then interval '7 days' when '15d' then interval '15 days' when '30d' then interval '30 days' else interval '0 seconds' end)
+  and (nullif(trim(p_filters->>'propertyAddedBy'), '') is null or (p_filters->>'propertyAddedBy' = 'agent' and lower(trim(coalesce(p.contact_role, ''))) = 'agent') or (p_filters->>'propertyAddedBy' = 'builder' and lower(trim(coalesce(p.contact_role, ''))) in ('builder', 'developer')))
 order by p.created_at desc nulls last, p.id;
 $$;
 

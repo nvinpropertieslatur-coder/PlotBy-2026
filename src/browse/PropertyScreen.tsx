@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Layers, List, Map as MapIcon, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CitySelector } from '@/src/browse/features/location/components/CitySelector';
@@ -11,6 +11,7 @@ import { PropertyMap } from '@/src/browse/features/map/components';
 import { isValidPlot, type Plot } from '@/src/browse/features/map/types';
 import { mapStyles, type MapStyleId } from '@/src/browse/features/map/tileProvider';
 import { AppBottomSheet, AppText } from '@/src/browse/components/ui';
+import { PropertyLoadingIndicator } from '@/src/browse/components/ui/PropertyLoadingIndicator';
 import { NetworkErrorModal } from '@/src/components/modals';
 import { isNetworkError } from '@/src/utils/networkUtils';
 import { PlotCarousel } from '@/src/browse/features/plots/components/PlotCarousel';
@@ -26,8 +27,8 @@ import { propertyToPlot, type PropertyRecord } from './features/plots/propertyAd
 import { getPropertyDetails, SERVER_PAGINATION_RPC_ENABLED } from '@/src/services/propertyService';
 
 type PropertyViewMode = 'map' | 'list';
-type PropertyFilters = { sort: string; minPrice: string; maxPrice: string; minArea: string; maxArea: string; city: string; locality: string; facing: string[]; verification: 'all' | 'verified' | 'unverified'; rera: boolean };
-const EMPTY_FILTERS: PropertyFilters = { sort: 'recommended', minPrice: '', maxPrice: '', minArea: '', maxArea: '', city: '', locality: '', facing: [], verification: 'all', rera: false };
+type PropertyFilters = { sort: string; minPrice: string; maxPrice: string; minArea: string; maxArea: string; city: string; locality: string; facing: string[]; verification: 'all' | 'verified' | 'unverified'; rera: boolean; recentlyAdded: string; propertyAddedBy: string };
+const EMPTY_FILTERS: PropertyFilters = { sort: 'recommended', minPrice: '', maxPrice: '', minArea: '', maxArea: '', city: '', locality: '', facing: [], verification: 'all', rera: false, recentlyAdded: '', propertyAddedBy: '' };
 const PAGE_SIZE = 10;
 const DEFAULT_CITY: MaharashtraCity = { id: 'latur', name: 'Latur', district: 'Latur', state: 'Maharashtra', latitude: 18.41041667, longitude: 76.53328611 };
 const numericFilter = (value: string) => value.trim() ? Number(value) : undefined;
@@ -35,16 +36,21 @@ function matchesFilters(plot: any, filters: PropertyFilters) {
   const price = plot.finalAmount ?? plot.areaSqft * plot.ratePerSqft;
   const haystack = `${plot.town || ''} ${plot.locality || ''} ${plot.address || ''}`.toLowerCase();
   const minPrice = numericFilter(filters.minPrice), maxPrice = numericFilter(filters.maxPrice), minArea = numericFilter(filters.minArea), maxArea = numericFilter(filters.maxArea);
+  const ageDays = ({ '24h': 1, '7d': 7, '15d': 15, '30d': 30 } as Record<string, number>)[filters.recentlyAdded];
+  const createdAt = Date.parse(plot.createdAt || plot.created_at || '');
+  const role = String(plot.contact_role || '').trim().toLowerCase();
   return (minPrice == null || price >= minPrice) && (maxPrice == null || price <= maxPrice) &&
     (minArea == null || plot.areaSqft >= minArea) && (maxArea == null || plot.areaSqft <= maxArea) &&
     (!filters.city.trim() || String(plot.town || '').toLowerCase().includes(filters.city.trim().toLowerCase())) &&
     (!filters.locality.trim() || haystack.includes(filters.locality.trim().toLowerCase())) &&
     (!filters.facing.length || filters.facing.some(value => (plot.facing || []).some((entry: string) => entry.toLowerCase().startsWith(value.toLowerCase())))) &&
     (filters.verification === 'all' || (filters.verification === 'verified' ? plot.verified === true : plot.verified !== true)) &&
-    (!filters.rera || plot.reraRegistered === true);
+    (!filters.rera || plot.reraRegistered === true) &&
+    (!ageDays || (Number.isFinite(createdAt) && createdAt >= Date.now() - ageDays * 86400000)) &&
+    (!filters.propertyAddedBy || (filters.propertyAddedBy === 'agent' ? role === 'agent' : ['developer', 'builder'].includes(role)));
 }
 function sortPlots(plots: readonly any[], sort: string) { const next = [...plots]; if (sort === 'price-asc') return next.sort((a, b) => (a.finalAmount ?? a.areaSqft * a.ratePerSqft) - (b.finalAmount ?? b.areaSqft * b.ratePerSqft)); if (sort === 'price-desc') return next.sort((a, b) => (b.finalAmount ?? b.areaSqft * b.ratePerSqft) - (a.finalAmount ?? a.areaSqft * a.ratePerSqft)); if (sort === 'area-asc') return next.sort((a, b) => a.areaSqft - b.areaSqft); if (sort === 'area-desc') return next.sort((a, b) => b.areaSqft - a.areaSqft); return next; }
-function countActiveFilters(filters: PropertyFilters) { return (filters.sort === 'recommended' ? 0 : 1) + (filters.minPrice || filters.maxPrice ? 1 : 0) + (filters.minArea || filters.maxArea ? 1 : 0) + (filters.city || filters.locality ? 1 : 0) + (filters.facing.length ? 1 : 0) + (filters.verification === 'all' ? 0 : 1) + (filters.rera ? 1 : 0); }
+function countActiveFilters(filters: PropertyFilters) { return (filters.sort === 'recommended' ? 0 : 1) + (filters.minPrice || filters.maxPrice ? 1 : 0) + (filters.minArea || filters.maxArea ? 1 : 0) + (filters.city || filters.locality ? 1 : 0) + (filters.facing.length ? 1 : 0) + (filters.verification === 'all' ? 0 : 1) + (filters.rera ? 1 : 0) + (filters.recentlyAdded ? 1 : 0) + (filters.propertyAddedBy ? 1 : 0); }
 
 export default function PropertyScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -191,9 +197,10 @@ export default function PropertyScreen() {
         <AgricultureEmptyState hasListings={agricultureRecords.length > 0} onClear={clearFilters} />
       </View>}
     {!agricultureSelected && !loading && !error && matchingPlots.length === 0 && <View style={styles.empty}><AppText variant="title">No properties found</AppText><AppText muted>Try changing or resetting your filters.</AppText>{activeFilterCount > 0 && <Pressable onPress={clearFilters} style={styles.clearButton}><AppText style={styles.clearText}>Clear filters</AppText></Pressable>}</View>}
-    <View pointerEvents="box-none" style={{ position: 'absolute', top: headerHeight + 28, left: 16, maxWidth: '70%' }}>{loading ? <ActivityIndicator accessibilityLabel="Loading properties" color={colors.primary} /> : error ?
+    {loading && <View pointerEvents="none" style={[styles.loadingOverlay, { top: headerHeight + 72, bottom: viewMode === 'map' && mapPlots.length > 0 ? carouselHeight + spacing.xl : 0 }]}><PropertyLoadingIndicator /></View>}
+    {!loading && <View pointerEvents="box-none" style={{ position: 'absolute', top: headerHeight + 28, left: 16, maxWidth: '70%' }}>{error ?
       <Pressable onPress={refresh}><AppText>{error} · Tap to retry</AppText></Pressable> :
-      agricultureSelected && viewMode === 'map' && matchingPlots.length > 0 && <View style={styles.results}><AppText variant="caption">{matchingPlots.length} matching {matchingPlots.length === 1 ? 'property' : 'properties'}</AppText></View>}</View>
+      agricultureSelected && viewMode === 'map' && matchingPlots.length > 0 && <View style={styles.results}><AppText variant="caption">{matchingPlots.length} matching {matchingPlots.length === 1 ? 'property' : 'properties'}</AppText></View>}</View>}
     <AppBottomSheet visible={showMapStyles} onClose={() => setShowMapStyles(false)} title="Map style">{mapStyles.map(style => <Pressable key={style.id} disabled={!style.urlTemplate} onPress={() => { setMapStyle(style.id); setShowMapStyles(false); }} style={styles.styleOption}><AppText>{style.label}</AppText>{mapStyle === style.id && <AppText style={styles.selectedStyle}>✓</AppText>}</Pressable>)}</AppBottomSheet>
   </View>
   <Modal visible={showAgricultureFilters} animationType="slide" onRequestClose={() => setShowAgricultureFilters(false)}>
@@ -206,7 +213,7 @@ export default function PropertyScreen() {
   <NetworkErrorModal visible={!!error && isNetworkError(new Error(error))} loading={loading} onRetry={refresh} onCancel={() => {}} /></SafeAreaView>;
 }
 
-const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: colors.background }, map: { flex: 1, position: 'relative' }, hiddenMap: { opacity: 0 }, listOverlay: { ...StyleSheet.absoluteFill, backgroundColor: colors.background }, viewToggle: { position: 'absolute', right: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: 44, borderRadius: 24, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, headerContainer: { zIndex: 2, position: 'absolute', top: spacing.lg, left: spacing.lg, right: spacing.lg, gap: 6 },
+const styles = StyleSheet.create({ container: { flex: 1, backgroundColor: colors.background }, map: { flex: 1, position: 'relative' }, hiddenMap: { opacity: 0 }, listOverlay: { ...StyleSheet.absoluteFill, backgroundColor: colors.background }, loadingOverlay: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }, viewToggle: { position: 'absolute', right: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, minHeight: 44, borderRadius: 24, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border }, headerContainer: { zIndex: 2, position: 'absolute', top: spacing.lg, left: spacing.lg, right: spacing.lg, gap: 6 },
 agricultureEmpty: { ...StyleSheet.absoluteFill, justifyContent: 'center', alignItems: 'center' },
 categories: { flexDirection: 'row', gap: 6 },
 category: { paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', backgroundColor: colors.background, borderRadius: 22, borderColor: colors.border, borderWidth: 1 },
