@@ -61,7 +61,7 @@ function clientFixture(user = null, rows = []) {
    eq: (column, value) => { calls.push(['eq', column, value]); filters.push([column, value]); return q; },
    limit: count => { limit = count; return q; },
    maybeSingle: () => { single = true; return q; },
-   insert: data => { operation = 'insert'; payload = data[0]; calls.push(['insert', payload]); return q; },
+   insert: data => { operation = 'insert'; payload = Array.isArray(data) ? data[0] : data; calls.push(['insert', payload]); return q; },
    update: data => { operation = 'update'; payload = data; calls.push(['update', payload]); return q; },
    delete: () => { operation = 'delete'; calls.push(['delete']); return q; },
    then: (resolve, reject) => {
@@ -118,12 +118,23 @@ test('signed-in My Properties stay owner-filtered while map browsing includes pu
  assert.ok(client.calls.some(call => call[0] === 'filter' && call[1] === service.propertyOwnerColumn && call[3] === owner.id));
  assert.equal((await store.getProperties()).length, 1);
 });
-test('authenticated saves override forged owner ids and do not allow status approval fields', async () => {
+test('authenticated property inserts override forged owners and start unverified with an active listing', async () => {
  const client = clientFixture({ id: 'verified-owner' }), service = serviceFor(client);
  const result = await service.saveProperty({ city: 'Latur', user_id: 'another-user', status: 'approved' });
  const payload = client.calls.find(call => call[0] === 'insert')[1];
- assert.equal(payload[service.propertyOwnerColumn], 'verified-owner'); assert.equal(payload.status, undefined);
+ assert.equal(payload[service.propertyOwnerColumn], 'verified-owner');
+ assert.equal(payload.status, 'active'); assert.equal(payload.verification_status, 'unverified');
  assert.equal(result.mode, 'authenticated');
+});
+test('new agricultural properties default to pending verification and active listing_status', async () => {
+ const client = clientFixture({ id: 'verified-owner' }), service = serviceFor(client);
+ const result = await service.saveProperty({ city: 'Latur', verification_status: 'verified', status: 'sold', listing_status: 'archived' }, { propertyType: 'agriculturalLand' });
+ const payload = client.calls.find(call => call[0] === 'insert')[1];
+ assert.equal(payload.verification_status, 'pending');
+  assert.equal(payload.listing_status, 'active');
+  assert.equal('status' in payload, false, 'farm lifecycle must not use the regular properties.status column');
+ assert.equal(result.property.verification_status, 'pending');
+  assert.equal(result.property.listing_status, 'active');
 });
 test('server edits and deletes use both property id and verified owner', async () => {
  const client = clientFixture({ id: 'owner' }, [{ id: 'mine', user_id: 'owner' }, { id: 'other', user_id: 'other-owner' }]);

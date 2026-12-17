@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import PropertyCardV1 from '../../components/PropertyCardV1';
 import SearchBarV1 from '../../components/SearchBarV1';
 import { AppText } from '../../browse/components/ui';
-import { getProperties } from '../../services/propertyService';
+import { applyPropertyChange, getProperties } from '../../services/propertyService';
+import { subscribeToPropertyChanges } from '../../services/propertyRealtimeService';
 import { filterAndSortProperties } from '../../utils/propertySearch';
 import colorsV1 from '../../theme/colors.v1';
 import typographyV1 from '../../theme/typography.v1';
@@ -33,21 +34,27 @@ export default function SearchScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(async (refresh = false) => {
+  const load = useCallback(async (refresh = false, quiet = false) => {
     if (refresh) setRefreshing(true);
-    else setLoading(true);
-    setError('');
+    else if (!quiet) setLoading(true);
+    if (!quiet) setError('');
     try {
       setProperties(await getProperties());
     } catch (loadError) {
-      setError(loadError?.message || 'Unable to load properties.');
+      if (!quiet) setError(loadError?.message || 'Unable to load properties.');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    return subscribeToPropertyChanges(event => {
+      if (event.kind === 'foreground' || event.kind === 'reconnected') void load(false, true);
+      else setProperties(current => applyPropertyChange(current, event));
+    });
+  }, [load]));
 
   const results = useMemo(() => {
     return filterAndSortProperties(properties, { query, propertyType, minPrice, maxPrice, minArea, maxArea, sort });

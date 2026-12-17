@@ -26,6 +26,20 @@ export async function toggleFavouriteProperty(item) {
   return !exists;
 }
 
+export async function syncFavouriteProperty(item, sourceTable, deleted = false) {
+  const items = await getFavouriteProperties();
+  const key = `${sourceTable}:${item?.id}`;
+  const next = deleted
+    ? items.filter(saved => keyFor(saved) !== key)
+    : items.map(saved => keyFor(saved) === key ? { ...saved, ...item, source_table: sourceTable } : saved);
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
+export async function replaceFavouriteProperties(items) {
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+}
+
 export async function clearFavouriteProperties() {
   await AsyncStorage.removeItem(STORAGE_KEY);
 }

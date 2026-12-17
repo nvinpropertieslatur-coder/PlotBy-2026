@@ -5,6 +5,9 @@ const { normalizePhone } = require('./otpStore');
 
 class SupabaseAuthService {
   constructor() {
+    this.dashboardPropertyListeners = new Set();
+    this.dashboardPropertyChannel = null;
+    this.dashboardPropertyChannelClient = null;
     this.initClients();
   }
 
@@ -29,6 +32,166 @@ class SupabaseAuthService {
     } else {
       this.publicClient = null;
     }
+  }
+
+  async getDashboardProperties() {
+    this.initClients();
+    if (!this.adminClient) throw new Error('Supabase admin client is not configured. Set SUPABASE_SERVICE_ROLE_KEY on the backend.');
+    const read = async (table) => {
+      const rows = [];
+      const pageSize = 1000;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await this.adminClient.from(table).select('*')
+          .order('created_at', { ascending: false }).range(offset, offset + pageSize - 1);
+        if (error) throw new Error(`${table}: ${error.message}`);
+        rows.push(...(data || []).map(row => ({ ...row, source_table: table })));
+        if (!data || data.length < pageSize) break;
+      }
+      return rows;
+    };
+    const [regularResult, agricultureResult] = await Promise.allSettled([
+      read('properties'),
+      read('agricultural_properties'),
+    ]);
+    if (regularResult.status === 'rejected' && agricultureResult.status === 'rejected') {
+      throw new Error(`${regularResult.reason.message}; ${agricultureResult.reason.message}`);
+    }
+    return {
+      properties: [
+        ...(regularResult.status === 'fulfilled' ? regularResult.value : []),
+        ...(agricultureResult.status === 'fulfilled' ? agricultureResult.value : []),
+      ].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))),
+      errors: [regularResult, agricultureResult]
+        .flatMap((result, index) => result.status === 'rejected'
+          ? [index === 0 ? `properties: ${result.reason.message}` : `agricultural_properties: ${result.reason.message}`]
+          : []),
+    };
+  }
+
+  subscribeDashboardPropertyInserts(listener) {
+    this.initClients();
+    if (!this.adminClient) throw new Error('Supabase admin client is not configured.');
+    this.dashboardPropertyListeners.add(listener);
+    if (!this.dashboardPropertyChannel) {
+      const client = this.adminClient;
+      const channel = client.channel('plotby-dashboard-property-notifications')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'properties' }, payload => {
+          const event = { ...payload.new, source_table: 'properties' };
+          this.dashboardPropertyListeners.forEach(subscriber => subscriber(event));
+        })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'agricultural_properties' }, payload => {
+          const event = { ...payload.new, source_table: 'agricultural_properties' };
+          this.dashboardPropertyListeners.forEach(subscriber => subscriber(event));
+        });
+      this.dashboardPropertyChannel = channel;
+      this.dashboardPropertyChannelClient = client;
+      channel.subscribe(status => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          console.warn('[Dashboard notifications] Realtime channel status:', status);
+        }
+      });
+    }
+    return () => {
+      this.dashboardPropertyListeners.delete(listener);
+      if (this.dashboardPropertyListeners.size === 0 && this.dashboardPropertyChannel) {
+        const channel = this.dashboardPropertyChannel;
+        this.dashboardPropertyChannel = null;
+        const client = this.dashboardPropertyChannelClient;
+        this.dashboardPropertyChannelClient = null;
+        void client?.removeChannel(channel);
+      }
+    };
+  }
+
+  async manageDashboardProperty({ id, sourceTable, action, checklist, verifiedBy, rejectionReason }) {
+    this.initClients();
+    const allowedTables = ['properties', 'agricultural_properties'];
+    const allowedActions = ['verify', 'reject', 'unverify', 'activate', 'sold', 'archive', 'delete'];
+    const fail = (status, message) => Object.assign(new Error(message), { status });
+    if (!this.adminClient) throw fail(503, 'Property management is unavailable: configure SUPABASE_SERVICE_ROLE_KEY on the backend.');
+    if (!allowedTables.includes(sourceTable)) throw fail(400, 'Unsupported property table.');
+    if (!allowedActions.includes(action)) throw fail(400, 'Unsupported property action.');
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw fail(400, 'Invalid property ID.');
+
+    const isAgriculture = sourceTable === 'agricultural_properties';
+    const listingStatusColumn = isAgriculture ? 'listing_status' : 'status';
+    const isVerification = ['verify', 'reject', 'unverify'].includes(action);
+    if (isVerification && action === 'verify') {
+      if (!Array.isArray(checklist) || checklist.length !== 5 || checklist.some(value => value !== true)) {
+        throw fail(400, 'Complete all five verification checklist items.');
+      }
+      if (typeof verifiedBy !== 'string' || !verifiedBy.trim()) throw fail(400, 'Verified By agent name is required.');
+    }
+    if (action === 'reject' && (typeof rejectionReason !== 'string' || !rejectionReason.trim())) {
+      throw fail(400, 'A rejection reason is required.');
+    }
+    const { data: existing, error: readError } = await this.adminClient
+      .from(sourceTable)
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (readError) {
+      if (isVerification && !isAgriculture && /verification_status|column/i.test(readError.message)) {
+        throw fail(409, 'Regular-property verification is not enabled yet. Apply the supplied properties.verification_status migration, then retry.');
+      }
+      throw fail(502, `${sourceTable}: ${readError.message}`);
+    }
+    if (!existing) throw fail(404, 'Property was not found.');
+
+    const listingAction = ['sold', 'archive', 'activate'].includes(action);
+    const storedVerification = String(existing.verification_status || '').trim().toLowerCase();
+    const verified = ['verified', 'approved'].includes(storedVerification);
+    if (listingAction && !Object.prototype.hasOwnProperty.call(existing, listingStatusColumn)) {
+      throw fail(409, `This ${sourceTable} record has no ${listingStatusColumn} field; no database change was made.`);
+    }
+    if (action === 'sold' && !verified) {
+      throw fail(409, 'Only verified properties can be marked as Sold Out. Verification status was not changed.');
+    }
+    if (!isAgriculture && ['archive', 'activate'].includes(action) && !verified) {
+      throw fail(409, 'Only verified properties can be marked active or archived. Verification status was not changed.');
+    }
+
+    let update = null;
+    if (isVerification) {
+      // The existing agricultural column's migration default is `pending`;
+      // the dashboard presents that stored value as Unverified.
+      const unverifiedValue = isAgriculture ? 'pending' : 'unverified';
+      update = { verification_status: action === 'verify' ? 'verified' : action === 'reject' ? 'rejected' : unverifiedValue };
+      if (action === 'reject' && Object.prototype.hasOwnProperty.call(existing, 'rejection_reason')) {
+        update.rejection_reason = rejectionReason.trim();
+      }
+    } else if (action === 'sold' || action === 'archive' || action === 'activate') {
+      update = { [listingStatusColumn]: action === 'sold' ? 'sold' : action === 'archive' ? 'archived' : 'active' };
+    }
+
+    if (action === 'delete') {
+      const { data, error } = await this.adminClient
+        .from(sourceTable)
+        .delete()
+        .eq('id', id)
+        .select('id')
+        .maybeSingle();
+      if (error) throw fail(502, `${sourceTable}: ${error.message}`);
+      if (!data) throw fail(404, 'Property was not deleted because it was not found.');
+      return { action, id, source_table: sourceTable };
+    }
+
+    const { data, error } = await this.adminClient
+      .from(sourceTable)
+      .update(update)
+      .eq('id', id)
+      .select('*')
+      .maybeSingle();
+    if (error) {
+      if (isVerification && !isAgriculture && /verification_status|column/i.test(error.message)) {
+        throw fail(409, 'Regular-property verification is not enabled yet. Apply the supplied properties.verification_status migration, then retry.');
+      }
+      throw fail(502, `${sourceTable}: ${error.message}`);
+    }
+    if (!data) throw fail(404, 'Property was not updated.');
+    return { action, property: { ...data, source_table: sourceTable }, auditDetailsPersisted: false,
+      rejectionReasonPersisted: action === 'reject' && Object.prototype.hasOwnProperty.call(existing, 'rejection_reason'),
+      notice: isVerification ? 'Verification status saved. The existing schema does not store checklist answers or verifier name.' : undefined };
   }
 
   /**

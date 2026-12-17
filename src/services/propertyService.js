@@ -10,6 +10,9 @@ export const SERVER_PAGINATION_RPC_ENABLED = true;
 const isAgricultureType = value => String(value || '').replace(/[\s_-]/g, '').toLowerCase() === 'agriculturalland';
 const tableFor = ({ propertyType, sourceTable } = {}) => sourceTable === AGRICULTURE_TABLE || isAgricultureType(propertyType) ? AGRICULTURE_TABLE : REGULAR_TABLE;
 const ownerColumnFor = table => table === AGRICULTURE_TABLE ? 'created_by' : propertyOwnerColumn;
+const getListingStatus = (property, table = property?.source_table) => String(
+  (table === AGRICULTURE_TABLE ? property?.listing_status : property?.status) || '',
+).trim().toLowerCase();
 const MAX_READ_RETRIES = 2;
 const RETRY_DELAY_MS = 500;
 const isNetworkError = error => /fetch failed|network request failed|unknownhost|unable to resolve host|enotfound|timed out|timeout|failed to fetch/i.test(String(error?.message || error));
@@ -18,8 +21,27 @@ const withSource = (rows, table) => (rows || []).map(row => ({
   ...row,
   source_table: table,
   property_type: table === AGRICULTURE_TABLE ? 'agriculturalLand' : (row.property_type || 'plot'),
-  status: table === AGRICULTURE_TABLE ? (row.verification_status || 'pending') : row.status,
 }));
+
+export function normalizePropertyRecord(row, table) {
+  return withSource(row ? [row] : [], table)[0] || null;
+}
+
+export function applyPropertyChange(rows, event, ownerId = null, includeArchived = false) {
+  if (!event || event.kind !== 'change') return rows;
+  const table = event.table;
+  const id = String((event.eventType === 'DELETE' ? event.oldRecord?.id : event.record?.id) ?? '');
+  if (!id) return rows;
+  const isOwner = property => !ownerId || property?.[table === AGRICULTURE_TABLE ? 'created_by' : 'user_id'] === ownerId;
+  if (event.eventType === 'DELETE') return rows.filter(property => !(property.source_table === table && String(property.id) === id));
+  const property = normalizePropertyRecord(event.record, table);
+  const listingStatus = getListingStatus(property, table);
+  const hiddenListing = ['archived', 'sold', 'sold_out', 'deleted', 'inactive', 'draft'].includes(listingStatus);
+  const inactiveAgriculture = table === AGRICULTURE_TABLE && listingStatus !== 'active';
+  const visible = isOwner(property) && (includeArchived || (property.archived !== true && property.is_archived !== true && !hiddenListing && !inactiveAgriculture));
+  const next = rows.filter(item => !(item.source_table === table && String(item.id) === id));
+  return visible ? [property, ...next] : next;
+}
 
 function throwDatabaseError(error, table) {
   if (error?.code === '42P01') throw new Error(`The ${table} table is missing. Run database/migrations/20261105_shared_properties_and_agriculture.sql in Supabase.`);
@@ -98,8 +120,9 @@ export async function getProperties() {
   }
   console.info(`[Properties] Combined shared results: ${regular.length} regular, ${agriculture.length} agriculture.`);
   return [...regular, ...agriculture].filter(row => {
-    const status = String(row.status || '').toLowerCase();
-    return row.archived !== true && row.is_archived !== true && !['archived', 'deleted', 'inactive', 'draft'].includes(status);
+    const listingStatus = getListingStatus(row);
+    if (row.source_table === AGRICULTURE_TABLE) return listingStatus === 'active';
+    return row.archived !== true && row.is_archived !== true && !['archived', 'sold', 'sold_out', 'deleted', 'inactive', 'draft'].includes(listingStatus);
   });
 }
 
@@ -161,7 +184,7 @@ function writableData(data, table) {
   const result = { ...data };
   // Category is routing metadata, not part of either write payload. The
   // selected table is passed separately to saveProperty.
-  for (const key of ['id', 'created_at', 'updated_at', 'source_table', 'storage_mode', 'property_type', 'user_id', 'owner_id', 'verified', 'approved']) delete result[key];
+  for (const key of ['id', 'created_at', 'updated_at', 'source_table', 'storage_mode', 'property_type', 'user_id', 'owner_id', 'verified', 'approved', 'verification_status', 'status', 'listing_status']) delete result[key];
   return result;
 }
 
@@ -173,7 +196,12 @@ export async function saveProperty(data, { propertyId, propertyType, sourceTable
   if (user) await checkSameAccount(user);
   const ownerColumn = ownerColumnFor(table);
   const payload = { ...writableData(data, table), ...(user ? { [ownerColumn]: session.user.id } : {}) };
-  if (__DEV__) console.info('[Properties] Supabase write target:', {
+  if (!propertyId) {
+    payload.verification_status = table === AGRICULTURE_TABLE ? 'pending' : 'unverified';
+    if (table === REGULAR_TABLE) payload.status = 'active';
+    if (table === AGRICULTURE_TABLE) payload.listing_status = 'active';
+  }
+  if (typeof __DEV__ !== 'undefined' && __DEV__) console.info('[Properties] Supabase write target:', {
     project: supabaseRuntime.host,
     schema: supabaseRuntime.schema,
     table,

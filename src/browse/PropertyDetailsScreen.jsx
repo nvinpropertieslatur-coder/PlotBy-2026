@@ -3,7 +3,9 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { getPropertyDetails, deleteProperty } from '../services/propertyService';
+import { getPropertyDetails, deleteProperty, normalizePropertyRecord } from '../services/propertyService';
+import { subscribeToPropertyChanges } from '../services/propertyRealtimeService';
+import { getDisplayPropertyStatus } from '../services/propertyStatus';
 import { isFavouriteProperty, toggleFavouriteProperty } from '../services/favouritePropertyStore';
 import { supabase } from '../lib/supabase';
 import { AppText } from './components/ui';
@@ -13,6 +15,11 @@ import { isNetworkError } from '../utils/networkUtils';
 import { NetworkErrorModal, ActionConfirmModal } from '../components/modals';
 
 const valueOr = (value, fallback = 'Not provided') => value == null || value === '' ? fallback : String(value);
+
+function getVerificationStatusLabel(property) {
+  if (!property) return 'Verification unavailable';
+  return getDisplayPropertyStatus(property).replaceAll('_', ' ').replace(/^\w/, value => value.toUpperCase());
+}
 
 export default function PropertyDetailsScreen({ route, navigation }) {
   const incomingPlot = route.params?.plot || route.params?.property;
@@ -38,7 +45,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         agent_full_name: incomingPlot.contactName || incomingPlot.agent_full_name,
         agent_contact_number: incomingPlot.contactNumber || incomingPlot.agent_contact_number,
         description: incomingPlot.description,
-        status: incomingPlot.status || 'Available',
+        status: incomingPlot.status,
+        listing_status: incomingPlot.listing_status,
+        verification_status: incomingPlot.verification_status,
         land_details: incomingPlot.landDetails,
         area_unit: incomingPlot.area_unit,
         rate_per_unit: incomingPlot.rate_per_unit,
@@ -96,14 +105,28 @@ export default function PropertyDetailsScreen({ route, navigation }) {
   useFocusEffect(useCallback(() => {
     let active = true;
     void load();
+    const unsubscribe = subscribeToPropertyChanges(event => {
+      if (event.kind === 'foreground' || event.kind === 'reconnected') { void load(); return; }
+      const sourceTable = route.params?.sourceTable || incomingPlot?.source_table || incomingPlot?.sourceTable || 'properties';
+      const eventRecord = event.eventType === 'DELETE' ? event.oldRecord : event.record;
+      if (event.table !== sourceTable || String(eventRecord?.id) !== String(route.params?.propertyId || incomingPlot?.id)) return;
+      if (event.eventType === 'DELETE') {
+        setRecord(null);
+        setMessage('This property is no longer available.');
+      } else {
+        setRecord(normalizePropertyRecord(event.record, event.table));
+        setMessage('');
+      }
+    });
     const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
       if (active) void load();
     });
     return () => {
       active = false;
+      unsubscribe();
       subscription.unsubscribe();
     };
-  }, [load]));
+  }, [load, incomingPlot?.id, incomingPlot?.sourceTable, incomingPlot?.source_table, route.params?.propertyId, route.params?.sourceTable]));
 
   useEffect(() => {
     const item = record || incomingPlot;
@@ -169,7 +192,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
             <AppText style={styles.iconText}>‹</AppText>
           </Pressable>
           <View style={styles.status}>
-            <AppText style={styles.statusText}>{record?.status || (record?.verified ? 'Verified' : 'Available')}</AppText>
+            <AppText style={styles.statusText}>{getVerificationStatusLabel(record)}</AppText>
           </View>
           <Pressable onPress={toggleBookmark} style={styles.iconButton} accessibilityRole="button" accessibilityLabel={bookmarked ? 'Remove from saved properties' : 'Save property'}>
             <MaterialCommunityIcons name={bookmarked ? 'bookmark' : 'bookmark-outline'} size={22} color={colors.primary} />
@@ -233,6 +256,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <Detail label="Contact type" value={record.contact_role} />
               <Detail label="Contact" value={record.contact_number || record.agent_contact_number} />
               {record.description && <AppText style={styles.description}>{record.description}</AppText>}
+              {record.rejection_reason && <Detail label="Rejection reason" value={record.rejection_reason} />}
             </Section>
             {isProfileSource && canManage && (
               <Pressable onPress={confirmDelete} style={styles.delete}>

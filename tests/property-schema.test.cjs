@@ -36,7 +36,7 @@ test('fetches each existing property table without naming columns absent from ei
     agent_full_name: 'Agent One', agent_contact_number: '9000000000', qr_code_image_url: 'https://example.test/plot.png',
   };
   const agriculture = {
-    id: 34, created_by: 'owner-2', verification_status: 'verified', address: 'Farm Road', city: 'Pune', pincode: '411001',
+    id: 34, created_by: 'owner-2', verification_status: 'verified', listing_status: 'active', address: 'Farm Road', city: 'Pune', pincode: '411001',
     latitude: 19.07, longitude: 72.87, total_area: 2, area_unit: 'acre', rate_per_unit: 500000, total_amount: 1000000,
     contact_name: 'Agent Two', contact_number: '9111111111', qr_code_image_url: 'https://example.test/farm.png',
   };
@@ -53,14 +53,86 @@ test('fetches each existing property table without naming columns absent from ei
   ]);
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0], { ...regular, source_table: 'properties', property_type: 'plot', status: 'verified' });
-  assert.deepEqual(rows[1], { ...agriculture, source_table: 'agricultural_properties', property_type: 'agriculturalLand', status: 'verified' });
+  assert.deepEqual(rows[1], { ...agriculture, source_table: 'agricultural_properties', property_type: 'agriculturalLand' });
+});
+
+test('mobile public listings exclude farm sold and archived records using listing_status', async () => {
+  const rows = {
+    properties: [{ id: 'plot-active', status: 'active' }],
+    agricultural_properties: [
+      { id: 'farm-active', listing_status: 'active', verification_status: 'verified' },
+      { id: 'farm-sold', listing_status: 'sold', verification_status: 'verified' },
+      { id: 'farm-archived', listing_status: 'archived', verification_status: 'rejected' },
+      { id: 'farm-status-missing', verification_status: 'verified' },
+    ],
+  };
+  const client = propertyClient(rows);
+  const service = load('src/services/propertyService.js', {
+    '../lib/supabase': { supabase: client, supabaseRuntime: {} },
+    './propertyAccess': {},
+  });
+  const result = await service.getProperties();
+  assert.deepEqual(result.map(row => row.id), ['plot-active', 'farm-active']);
+});
+
+test('dashboard defaults regular and pending agricultural records to Unverified without treating listing status as verification', () => {
+  const service = load('admin-dashboard/src/services/propertyService.js');
+  const regularActive = { id: 'regular-active', source_table: 'properties', status: 'active' };
+  const regularLegacyVerified = { id: 'regular-legacy', source_table: 'properties', status: 'verified' };
+  const agriculturePending = { id: 'agri-pending', source_table: 'agricultural_properties', verification_status: 'pending' };
+  const agricultureVerified = { id: 'agri-verified', source_table: 'agricultural_properties', verification_status: 'verified' };
+  const agricultureRejected = { id: 'agri-rejected', source_table: 'agricultural_properties', verification_status: 'rejected' };
+
+  assert.equal(service.verificationStatus(regularActive), 'unverified');
+  assert.equal(service.verificationStatus(regularLegacyVerified), 'unverified');
+  assert.equal(service.verificationStatus(agriculturePending), 'unverified');
+  assert.equal(service.verificationStatus(agricultureVerified), 'verified');
+  assert.equal(service.verificationStatus(agricultureRejected), 'rejected');
+  assert.equal(service.friendlyStatus('rejected'), 'Rejected');
+});
+
+test('dashboard category filters and overview counts separate verification from listing lifecycle', () => {
+  const service = load('admin-dashboard/src/services/propertyService.js');
+  const records = [
+    { id: 'plot-1', source_table: 'properties', status: 'active' },
+    { id: 'plot-2', source_table: 'properties', status: 'sold' },
+    { id: 'plot-3', source_table: 'properties', status: 'archived' },
+    { id: 'agri-1', source_table: 'agricultural_properties', verification_status: 'pending', listing_status: 'active' },
+    { id: 'agri-2', source_table: 'agricultural_properties', verification_status: 'verified', listing_status: 'sold' },
+    { id: 'agri-3', source_table: 'agricultural_properties', verification_status: 'rejected', listing_status: 'archived' },
+  ];
+  const stats = service.getDashboardStatistics(records);
+  assert.deepEqual(stats, { total: 6, plots: 3, agricultural: 3, unverified: 4, verified: 1, rejected: 1, active: 2, sold: 2, archived: 2 });
+  assert.deepEqual(records.filter(row => service.matchesPropertyCategory(row, 'unverified')).map(row => row.id), ['plot-1', 'plot-2', 'plot-3', 'agri-1']);
+  assert.deepEqual(records.filter(row => service.matchesPropertyCategory(row, 'verified')).map(row => row.id), ['agri-2']);
+  assert.deepEqual(records.filter(row => service.matchesPropertyCategory(row, 'rejected')).map(row => row.id), ['agri-3']);
+  assert.deepEqual(records.filter(row => service.matchesPropertyCategory(row, 'active')).map(row => row.id), ['plot-1', 'agri-1']);
+  assert.deepEqual(records.filter(row => service.matchesPropertyCategory(row, 'sold')).map(row => row.id), ['plot-2', 'agri-2']);
+  assert.deepEqual(records.filter(row => service.matchesPropertyCategory(row, 'archived')).map(row => row.id), ['plot-3', 'agri-3']);
+});
+
+test('property actions expose repeatable verification and listing corrections where schemas support them', () => {
+  const service = load('admin-dashboard/src/services/propertyService.js');
+  const expected = ['verify', 'reject', 'sold', 'archive', 'delete'];
+  const regular = service.getManagementActionOptions({ source_table: 'properties', status: 'active', verification_status: 'verified' });
+  const agriculture = service.getManagementActionOptions({ source_table: 'agricultural_properties', verification_status: 'pending', listing_status: 'active' });
+  const verifiedAgriculture = service.getManagementActionOptions({ source_table: 'agricultural_properties', verification_status: 'verified', listing_status: 'active' });
+  assert.deepEqual(regular.map(item => item.id), expected);
+  assert.deepEqual(agriculture.map(item => item.id), expected);
+  assert.deepEqual(regular.map(item => item.supported), [true, true, true, true, true]);
+  assert.deepEqual(agriculture.map(item => item.supported), [true, true, false, true, true]);
+  assert.deepEqual(verifiedAgriculture.map(item => item.supported), [true, true, true, true, true]);
+  const soldAgriculture = service.getManagementActionOptions({ source_table: 'agricultural_properties', verification_status: 'verified', listing_status: 'sold' });
+  assert.deepEqual(soldAgriculture.map(item => item.id), ['verify', 'reject', 'sold', 'archive', 'activate', 'delete']);
+  assert.equal(service.getManagementActionOptions({ source_table: 'properties', status: 'active' })[0].supported, false);
+  assert.equal(agriculture[3].supported, true, 'farm archival is supported by listing_status regardless of verification state');
 });
 
 test('numeric regular and double precision agricultural coordinates map, while missing coordinates remain list data', () => {
   const { propertyToPlot } = load('src/browse/features/plots/propertyAdapter.ts');
   const { isValidPlot } = load('src/browse/features/map/types.ts');
   const regular = propertyToPlot({ id: 1, city: 'Latur', latitude: 18.4, longitude: 76.5, total_area: 1200, rate_per_sqft: 150 });
-  const agriculture = propertyToPlot({ id: 2, source_table: 'agricultural_properties', property_type: 'agriculturalLand', city: 'Pune', latitude: 19.07, longitude: 72.87, total_area: 2, area_unit: 'acre', rate_per_unit: 500000 });
+  const agriculture = propertyToPlot({ id: 2, source_table: 'agricultural_properties', property_type: 'agriculturalLand', city: 'Pune', latitude: 19.07, longitude: 72.87, total_area: 2, area_unit: 'acre', rate_per_unit: 500000, listing_status: 'sold' });
   const noCoordinates = propertyToPlot({ id: 3, city: 'Latur', latitude: null, longitude: null }, { allowMissingCoordinates: true });
 
   assert.equal(regular.latitude, 18.4);
@@ -68,6 +140,7 @@ test('numeric regular and double precision agricultural coordinates map, while m
   assert.equal(agriculture.latitude, 19.07);
   assert.equal(agriculture.longitude, 72.87);
   assert.equal(agriculture.areaSqft, 87120);
+  assert.equal(agriculture.status, 'sold');
   assert.ok(noCoordinates, 'property remains available to the list');
   assert.equal(isValidPlot(noCoordinates), false, 'property without coordinates is excluded from map markers');
 });

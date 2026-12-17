@@ -14,8 +14,9 @@ export function propertyToPlot(record: PropertyRecord, options?: { allowMissingC
      ? record.facing.split(',').map(value => value.trim()).filter(Boolean)
      : [];
  const images = Array.isArray(record.images) ? record.images.filter((item): item is string => typeof item === 'string') : [];
- const status = record.status;
  const agriculture = text(record.property_type) === 'agriculturalLand' || text(record.source_table) === 'agricultural_properties';
+ const verificationStatus = text(record.verification_status).toLowerCase();
+ const listingStatus = text(agriculture ? record.listing_status : record.status).toLowerCase();
  const storedArea = numeric(record.total_area) ?? 0;
  const areaSqft = agriculture && text(record.area_unit).toLowerCase() === 'acre' ? storedArea * 43560 : storedArea;
  const ratePerSqft = agriculture ? (numeric(record.rate_per_unit) ?? 0) / 43560 : numeric(record.rate_per_sqft) ?? 0;
@@ -25,9 +26,9 @@ export function propertyToPlot(record: PropertyRecord, options?: { allowMissingC
  address: text(record.address), town: text(record.city), pincode: text(record.pincode), facing,
  primaryFacing: facing[0], imageUris: images, photoUri: images[0], contactName: text(record.agent_full_name) || text(record.contact_name),
  contactNumber: text(record.agent_contact_number) || text(record.contact_number), description: text(record.description),
- verified: record.verified === true || record.approved === true || record.status === 'verified' || record.verification_status === 'verified',
+ verified: verificationStatus === 'verified' || verificationStatus === 'approved', verificationStatus,
  reraRegistered: record.maha_rera_registered === true,
  propertyType: text(record.property_type) || text(record.type) || 'Property',
  landDetails: record.land_details && typeof record.land_details === 'object' ? record.land_details as Record<string, unknown> : undefined,
- status: status === 'active' || status === 'sold' || status === 'inactive' || status === 'draft' ? status : undefined };
+ status: ['active', 'sold', 'sold_out', 'archived', 'inactive', 'draft'].includes(listingStatus) ? listingStatus as Plot['status'] : undefined };
 }

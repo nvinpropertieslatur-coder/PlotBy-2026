@@ -7,7 +7,10 @@ import { AppText } from '../../browse/components/ui';
 import { spacing, radius } from '../../browse/theme';
 import colorsV1 from '../../theme/colors.v1';
 import typographyV1 from '../../theme/typography.v1';
-import { getFavouriteProperties, toggleFavouriteProperty } from '../../services/favouritePropertyStore';
+import { getFavouriteProperties, replaceFavouriteProperties, syncFavouriteProperty, toggleFavouriteProperty } from '../../services/favouritePropertyStore';
+import { getPropertyDetails, REGULAR_TABLE } from '../../services/propertyService';
+import { subscribeToPropertyChanges } from '../../services/propertyRealtimeService';
+import { getDisplayPropertyStatus } from '../../services/propertyStatus';
 
 const titleFor = item => item.title || item.property_title || item.property_name || item.property_type || item.propertyType || 'Property';
 const locationFor = item => [item.address || item.locality, item.city || item.town, item.pincode].filter(Boolean).join(', ');
@@ -29,7 +32,34 @@ export default function SavedPlotsScreen({ navigation, route }) {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void load();
+    const unsubscribe = subscribeToPropertyChanges(async event => {
+      if (event.kind === 'foreground' || event.kind === 'reconnected') {
+        const saved = await getFavouriteProperties().catch(() => []);
+        const refreshed = await Promise.all(saved.map(async item => {
+          const table = item.source_table || item.sourceTable || REGULAR_TABLE;
+          try { return (await getPropertyDetails(item.id, table)).property || null; } catch { return item; }
+        }));
+        const next = refreshed.filter(Boolean);
+        await replaceFavouriteProperties(next);
+        if (active) setItems(next);
+        return;
+      }
+      const row = event.eventType === 'DELETE' ? event.oldRecord : event.record;
+      if (!row?.id) return;
+      const table = event.table;
+      const deleted = event.eventType === 'DELETE';
+      if (active) setItems(current => deleted
+        ? current.filter(item => !(String(item.id) === String(row.id) && (item.source_table || item.sourceTable || REGULAR_TABLE) === table))
+        : current.map(item => String(item.id) === String(row.id) && (item.source_table || item.sourceTable || REGULAR_TABLE) === table ? { ...item, ...row, source_table: table } : item));
+      const existing = await getFavouriteProperties().catch(() => []);
+      const savedItem = existing.find(item => String(item.id) === String(row.id) && (item.source_table || item.sourceTable || REGULAR_TABLE) === table);
+      if (savedItem) await syncFavouriteProperty({ ...savedItem, ...row }, table, deleted);
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [load]));
 
   const remove = async item => {
     try {
@@ -71,6 +101,7 @@ export default function SavedPlotsScreen({ navigation, route }) {
               })}
             >
               <AppText variant="title" numberOfLines={1}>{titleFor(item)}</AppText>
+              <AppText style={styles.status}>{getDisplayPropertyStatus(item).replaceAll('_', ' ').toUpperCase()}</AppText>
               <AppText muted numberOfLines={2}>{locationFor(item) || 'Location not provided'}</AppText>
               {(item.total_amount || item.finalAmount) ? <AppText style={styles.price}>₹{Number(item.total_amount || item.finalAmount).toLocaleString('en-IN')}</AppText> : null}
               <AppText style={styles.openLabel}>View property</AppText>
@@ -110,6 +141,7 @@ const styles = StyleSheet.create({
   cardBody: { flex: 1, gap: spacing.xs, paddingVertical: spacing.xs },
   price: { color: colorsV1.primaryColor, fontFamily: typographyV1.fontFamily, fontWeight: '800' },
   openLabel: { color: colorsV1.primaryColor, fontFamily: typographyV1.fontFamily, fontWeight: '700', marginTop: spacing.xs },
+  status: { color: colorsV1.primaryColor, fontFamily: typographyV1.fontFamily, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   removeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
   emptyCopy: { textAlign: 'center' },

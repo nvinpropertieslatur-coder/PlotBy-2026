@@ -6,10 +6,10 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppText } from "@/src/browse/components/ui";
 import { colors, spacing } from "@/src/browse/theme";
 import type { Plot } from "@/src/browse/features/map/types";
+import { getDisplayPropertyStatus } from "../../../../services/propertyStatus";
 
 import { formatCompactIndianCurrency, formatPriceInLakhsCrores } from "../../../../utils/priceFormatter";
 import {
-  formatINR,
   formatPlotArea,
   formatRatePerSqft,
 } from "../utils/formatters";
@@ -124,6 +124,7 @@ export const PlotCard = memo(function PlotCard({
       {agriculture ? (
         <View style={styles.infoRow}>
           <View style={styles.sizeColumn}>
+          <AppText style={styles.verification}>{displayStatusText(plot)}</AppText>
           <AppText style={styles.dimensions} numberOfLines={1} adjustsFontSizeToFit>
             {agricultureRecord.title || "Agricultural property"}
           </AppText>
@@ -205,7 +206,7 @@ export const PlotCard = memo(function PlotCard({
 
         {/* RIGHT: PRICE */}
         <View style={styles.priceColumn}>
-          <AppText style={styles.verification}>{plot.status === "active" ? "VERIFIED" : "AVAILABLE"}</AppText>
+          <AppText style={styles.verification}>{displayStatusText(plot)}</AppText>
           
 
           <AppText
@@ -274,6 +275,16 @@ export const PlotCard = memo(function PlotCard({
     </Pressable>
   );
 });
+
+function displayStatusText(plot: Plot) {
+  const displayStatus = getDisplayPropertyStatus({
+    source_table: plot.propertyType === 'agriculturalLand' ? 'agricultural_properties' : 'properties',
+    verification_status: plot.verificationStatus,
+    listing_status: plot.listing_status,
+    status: plot.status,
+  });
+  return displayStatus.replaceAll('_', ' ').toUpperCase();
+}
 
 
 const styles = StyleSheet.create({

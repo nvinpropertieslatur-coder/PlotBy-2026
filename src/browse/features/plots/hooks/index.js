@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   getAgriculturePropertiesPage,
   getProperties,
   getPropertiesPage,
   getPropertyMarkers,
+  normalizePropertyRecord,
   SERVER_PAGINATION_RPC_ENABLED,
 } from '../../../../services/propertyService';
+import { subscribeToPropertyChanges } from '../../../../services/propertyRealtimeService';
 import { supabase } from '../../../../lib/supabase';
 import { propertyToPlot } from '../propertyAdapter';
 import { isAgriculture } from '../../agriculture/filters';
@@ -18,6 +19,8 @@ const uniqueById = rows => [...new Map((rows || []).filter(row => row?.id != nul
 
 export function useCityPlots(cityId, options = {}) {
   const [results, setResults] = useState({ plots: [], agriculture: [] }), [loading, setLoading] = useState(true), [error, setError] = useState('');
+  const resultsRef = useRef(results);
+  useEffect(() => { resultsRef.current = results; }, [results]);
   const [serverMeta, setServerMeta] = useState({ plots: { totalCount: 0, page: 0, hasMore: false }, agriculture: { totalCount: 0, page: 0, hasMore: false }, markers: { plots: [], agriculture: [] }, markerReady: { plots: false, agriculture: false } });
   const generation = useRef(0), focused = useRef(false);
   const serverEnabled = options?.enabled === true;
@@ -86,9 +89,45 @@ export function useCityPlots(cityId, options = {}) {
   }, [cityId, serverEnabled, serverCategory, serverPage, serverPlotFilters, serverAgricultureFilters, serverSort]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
-    const listener = AppState.addEventListener('change', state => { if (state === 'active') void load(); });
-    return () => { focused.current = false; generation.current++; listener.remove(); };
-  }, [load]));
+    const unsubscribe = subscribeToPropertyChanges(event => {
+      if (event.kind === 'foreground' || event.kind === 'reconnected' || event.eventType === 'INSERT') { void load(); return; }
+      const row = event.eventType === 'DELETE' ? event.oldRecord : event.record;
+      if (!row?.id) return;
+      const table = event.table;
+      const id = String(row.id);
+      if (event.eventType === 'DELETE') {
+        setResults(current => table === 'properties'
+          ? { ...current, plots: current.plots.filter(item => String(item.id) !== id) }
+          : { ...current, agriculture: current.agriculture.filter(item => String(item.id) !== id) });
+        setServerMeta(current => ({ ...current, markers: { ...current.markers, [table === 'properties' ? 'plots' : 'agriculture']: current.markers[table === 'properties' ? 'plots' : 'agriculture'].filter(item => String(item.id) !== id) } }));
+        return;
+      }
+      const normalized = normalizePropertyRecord(row, table);
+      const listingStatus = String((table === 'agricultural_properties' ? normalized.listing_status : normalized.status) || '').toLowerCase();
+      const inactiveAgriculture = table === 'agricultural_properties' && listingStatus !== 'active';
+      if (inactiveAgriculture || ['archived', 'sold', 'sold_out', 'deleted', 'inactive', 'draft'].includes(listingStatus)) {
+        const category = table === 'properties' ? 'plots' : 'agriculture';
+        setResults(current => table === 'properties'
+          ? { ...current, plots: current.plots.filter(item => String(item.id) !== id) }
+          : { ...current, agriculture: current.agriculture.filter(item => String(item.id) !== id) });
+        setServerMeta(current => ({ ...current, markers: { ...current.markers, [category]: current.markers[category].filter(item => String(item.id) !== id) } }));
+        return;
+      }
+      const found = table === 'properties'
+        ? resultsRef.current.plots.some(item => String(item.id) === id)
+        : resultsRef.current.agriculture.some(item => String(item.id) === id);
+      setResults(current => {
+        if (table === 'properties') {
+          return { ...current, plots: found ? current.plots.map(item => String(item.id) === id ? propertyToPlot(normalized, { allowMissingCoordinates: true }) : item) : current.plots };
+        }
+        return { ...current, agriculture: found ? current.agriculture.map(item => String(item.id) === id ? normalized : item) : current.agriculture };
+      });
+      const category = table === 'properties' ? 'plots' : 'agriculture';
+      setServerMeta(current => ({ ...current, markers: { ...current.markers, [category]: current.markers[category].map(item => String(item.id) === id ? { ...item, ...normalized } : item) } }));
+      if (!found && String(normalized.city || '').trim().toLowerCase().replace(/\s+/g, '-') === cityId.toLowerCase()) void load();
+    });
+    return () => { focused.current = false; generation.current++; unsubscribe(); };
+  }, [load, cityId]));
   useEffect(() => {
     let timer;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
@@ -98,15 +137,6 @@ export function useCityPlots(cityId, options = {}) {
       if (focused.current) timer = setTimeout(() => { void load(); }, 0);
     });
     return () => { clearTimeout(timer); subscription.unsubscribe(); };
-  }, [load]);
-  useEffect(() => {
-    if (!focused.current) return undefined;
-    const channelName = `shared-property-listings-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const channel = supabase.channel(channelName)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'properties' }, load)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'agricultural_properties' }, load)
-      .subscribe();
-    return () => { void supabase.removeChannel(channel); };
   }, [load]);
   return { ...results, loading, error, refresh: load, pageSize: PAGE_SIZE, serverMeta };
 }
