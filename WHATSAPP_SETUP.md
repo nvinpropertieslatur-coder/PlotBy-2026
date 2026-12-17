@@ -60,7 +60,7 @@ On the **WhatsApp > API Setup** page:
 5. Click **Submit** for review. Meta's automated authentication template approvals typically complete within a few minutes.
 
 ## 7. Configure Environment Variables
-In your backend `.env` file (never prefix backend secrets with `EXPO_PUBLIC_`):
+In the project `.env` file (never prefix backend secrets with `EXPO_PUBLIC_`), configure the Meta credentials on the machine that runs the backend:
 
 ```bash
 # Meta WhatsApp Cloud API credentials
@@ -80,6 +80,8 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_secret
 EXPO_PUBLIC_BACKEND_URL=http://<YOUR_LOCAL_IP>:3001
 ```
 
+For local Android/iOS testing, start the API from the project root with `npm run server`. Set `EXPO_PUBLIC_API_URL` to the computer's current LAN address (for example, `http://192.168.1.20:3001`) and keep the phone and computer on the same network. Check that `http://<YOUR_LOCAL_IP>:3001/api/health` opens on the phone before requesting an OTP. For a released app, point `EXPO_PUBLIC_API_URL` at a publicly reachable HTTPS deployment; a private LAN address only works on that local network.
+
 ## 8. Test Using Meta's Test Phone Number
 1. On the **WhatsApp > API Setup** page in the Meta Developer Console:
 2. Look at **Step 1: Select phone numbers**:
@@ -93,7 +95,7 @@ EXPO_PUBLIC_BACKEND_URL=http://<YOUR_LOCAL_IP>:3001
    npm run server
    ```
 5. In the Plotby app, enter that test phone number and tap **Continue with WhatsApp**.
-6. Check your WhatsApp for the 6-digit OTP and enter it on the Plotby verification screen.
+6. Check your WhatsApp for the 4-digit OTP and enter it on the Plotby verification screen. In development mode without Meta credentials, the server logs a mock OTP instead of sending a WhatsApp message.
 
 ## 9. Connect Your Real Business Phone Number (Go Live)
 1. In Meta Developer Console, navigate to **WhatsApp > API Setup**.

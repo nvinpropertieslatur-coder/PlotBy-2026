@@ -23,6 +23,15 @@ import { showSuccessMessage } from '../../utils/showSuccessMessage';
 import { supabase } from '../../lib/supabase';
 import { sendWhatsAppOtp, verifyWhatsAppOtp } from '../../services/whatsappAuthService';
 
+function safeAuthErrorMessage(value) {
+  const message = value instanceof Error ? value.message : String(value || 'Authentication failed.');
+  return message
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[redacted token]')
+    .replace(/\+?\d[\d\s()-]{7,}\d/g, '[redacted number]')
+    .replace(/\b\d{6,}\b/g, '[redacted]');
+}
+
 export default function OTPScreen({
   route,
   navigation,
@@ -39,35 +48,29 @@ export default function OTPScreen({
   const isWhatsApp = channel === 'whatsapp';
 
   // =====================================================
-  // OTP STATE - 4 DIGITS
+  // OTP STATE
   // =====================================================
 
-  const [otp, setOtp] = useState([
-    '',
-    '',
-    '',
-    '',
-  ]);
+  const otpLength = isWhatsApp ? 6 : 4;
+  const [otp, setOtp] = useState(() => Array(otpLength).fill(''));
 
   // =====================================================
   // TIMER
   // =====================================================
 
-  const [timeLeft, setTimeLeft] =
-    useState(30);
+  const [timeLeft, setTimeLeft] = useState(isWhatsApp ? 60 : 30);
 
   const [loading, setLoading] =
     useState(false);
+  const verifyInFlight = useRef(false);
 
   // =====================================================
   // OTP INPUT REFERENCES
   // =====================================================
 
   const inputRefs = [
-    useRef(null),
-    useRef(null),
-    useRef(null),
-    useRef(null),
+    useRef(null), useRef(null), useRef(null),
+    useRef(null), useRef(null), useRef(null),
   ];
 
   // =====================================================
@@ -111,25 +114,25 @@ export default function OTPScreen({
     index
   ) => {
 
-    const number =
-      value.replace(
-        /[^0-9]/g,
-        ''
-      );
-
+    const number = value.replace(/[^0-9]/g, '').slice(0, otpLength);
     const newOtp = [...otp];
-
-    newOtp[index] = number;
+    if (number.length > 1) {
+      number.split('').forEach((digit, offset) => {
+        if (index + offset < otpLength) newOtp[index + offset] = digit;
+      });
+    } else {
+      newOtp[index] = number;
+    }
 
     setOtp(newOtp);
 
     // Automatically move to next box
     if (
       number &&
-      index < 3
+      index + number.length < otpLength
     ) {
 
-      inputRefs[index + 1]
+      inputRefs[index + number.length]
         .current
         ?.focus();
 
@@ -171,12 +174,12 @@ export default function OTPScreen({
     // Check OTP length
 
     if (
-      enteredOTP.length !== 4
+      enteredOTP.length !== otpLength
     ) {
 
       Alert.alert(
         'Invalid OTP',
-        'Please enter the complete 4-digit OTP.'
+        `Please enter the complete ${otpLength}-digit OTP.`
       );
 
       return;
@@ -192,6 +195,10 @@ export default function OTPScreen({
       return;
     }
 
+    if (verifyInFlight.current) return;
+    verifyInFlight.current = true;
+    let authStep = 'otp-verification';
+
     try {
 
       setLoading(true);
@@ -204,30 +211,54 @@ export default function OTPScreen({
         const result = await verifyWhatsAppOtp(mobileNumber, enteredOTP);
 
         if (!result.success) {
+          const otpRejected = [
+            'INVALID_OR_EXPIRED_OTP',
+            'INVALID_OTP_FORMAT',
+            'INVALID_OTP',
+            'OTP_EXPIRED',
+            'NO_OTP_FOUND',
+            'MAX_ATTEMPTS_EXCEEDED',
+          ].includes(result.code || '');
           Alert.alert(
-            'Invalid OTP',
-            result.error || 'Incorrect OTP. Please try again.'
+            otpRejected ? 'Invalid OTP' : 'Verification failed',
+            result.error || (otpRejected
+              ? 'Incorrect or expired OTP. Please request a new code and try again.'
+              : `The verification service did not confirm the request${result.code ? ` (${result.code})` : ''}. Please try again.`)
           );
           return;
         }
 
         if (!result.session?.access_token || !result.session?.refresh_token) {
-          Alert.alert(
-            'Supabase sign-in required',
-            'The WhatsApp number was verified, but WhatsApp authentication is not yet configured to create a Supabase session. Please use Mobile SMS sign-in for now.'
-          );
-          return;
+          throw new Error('OTP was verified but the authentication server did not return a Supabase session. Please request a new code.');
         }
 
-        const { error: sessionError } = await supabase.auth.setSession({
+        authStep = 'client-set-session';
+        console.info('[Auth] Applying Supabase session', {
+          step: authStep,
+          authFlowVersion: result.authFlowVersion || null,
+          accessTokenPresent: typeof result.session.access_token === 'string',
+          accessTokenFormatValid: result.session.access_token.split('.').length === 3,
+          refreshTokenPresent: typeof result.session.refresh_token === 'string' && result.session.refresh_token.length > 0,
+        });
+        const { data: appliedSession, error: sessionError } = await supabase.auth.setSession({
           access_token: result.session.access_token,
           refresh_token: result.session.refresh_token,
         });
-        if (sessionError) throw sessionError;
+        if (sessionError) {
+          console.error('[Auth] Supabase rejected returned session', {
+            step: authStep,
+            code: sessionError.code || null,
+            errorName: sessionError.name,
+            errorMessage: safeAuthErrorMessage(sessionError),
+          });
+          throw sessionError;
+        }
+        if (!appliedSession.session?.user?.id) throw new Error('Supabase setSession returned no authenticated user.');
 
+        authStep = 'session-persistence-check';
         const { data: restored } = await supabase.auth.getSession();
         if (!restored.session?.user?.id) throw new Error('Supabase did not persist the verified session.');
-        console.info('[Auth] WhatsApp Supabase session established:', { userId: restored.session.user.id });
+        console.info('[Auth] WhatsApp Supabase session established.');
 
         // Sync public.users record
         if (result.user?.id) {
@@ -343,19 +374,22 @@ export default function OTPScreen({
 
     } catch (error) {
 
-      console.log(
-        'Unexpected verification error:',
-        error
-      );
+      console.warn('OTP verification could not complete.', {
+        step: authStep,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        errorCode: error && typeof error === 'object' && 'code' in error ? error.code : null,
+        errorMessage: safeAuthErrorMessage(error),
+      });
 
       Alert.alert(
         'Error',
-        'Something went wrong. Please try again.'
+        safeAuthErrorMessage(error)
       );
 
     } finally {
 
       setLoading(false);
+      verifyInFlight.current = false;
 
     }
   };
@@ -395,8 +429,8 @@ export default function OTPScreen({
           return;
         }
 
-        setOtp(['', '', '', '']);
-        setTimeLeft(res.cooldownSeconds || 30);
+        setOtp(Array(otpLength).fill(''));
+        setTimeLeft(res.cooldownSeconds || (isWhatsApp ? 60 : 30));
         setTimeout(() => inputRefs[0].current?.focus(), 100);
 
         Alert.alert(
@@ -436,12 +470,7 @@ export default function OTPScreen({
       // CLEAR OLD OTP
       // =================================================
 
-      setOtp([
-        '',
-        '',
-        '',
-        '',
-      ]);
+      setOtp(Array(otpLength).fill(''));
 
       // =================================================
       // RESET TIMER
@@ -567,12 +596,12 @@ export default function OTPScreen({
 
         {isWhatsApp ? (
           <Text style={styles.description}>
-            Enter the 4-digit OTP sent to your WhatsApp number{'\n'}
+            Enter the 6-digit OTP sent to your WhatsApp number{'\n'}
             <Text style={styles.phoneNumber}>{mobileNumber}</Text>
           </Text>
         ) : (
           <Text style={styles.description}>
-            A 4-digit code was sent to{' '}
+            A {otpLength}-digit code was sent to{' '}
             <Text style={styles.phoneNumber}>
               {mobileNumber}
             </Text>
@@ -610,6 +639,7 @@ export default function OTPScreen({
 
                 style={[
                   styles.otpBox,
+                  isWhatsApp && { width: 42, height: 48, marginHorizontal: 4, fontSize: 20 },
 
                   digit !== '' &&
                     styles.otpBoxFilled,
@@ -637,7 +667,7 @@ export default function OTPScreen({
 
                 keyboardType="number-pad"
 
-                maxLength={1}
+                maxLength={otpLength}
 
                 textAlign="center"
 

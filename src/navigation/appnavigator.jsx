@@ -14,6 +14,7 @@ import HelpScreen from '../screens/profile/HelpScreen';
 import SavedPlotsScreen from '../screens/profile/SavedPlotsScreen';
 import InfoScreen from '../screens/profile/InfoScreen';
 import PropertyFilterScreen from '../screens/property/PropertyFilterScreen';
+import { RequirePropertyAccess } from '../components/RequirePropertyAccess';
 const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
  return <Stack.Navigator initialRouteName="MainTabs" screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
@@ -23,7 +24,7 @@ export default function AppNavigator() {
  <Stack.Screen name="Subscription" component={SubscriptionScreen} />
  <Stack.Screen name="OrderSummary" component={OrderSummaryScreen} />
  <Stack.Screen name="Payment" component={PaymentScreen} />
- <Stack.Screen name="AddProperty" component={AddPropertyScreen} /><Stack.Screen name="SignIn" component={SignInScreen} />
+ <Stack.Screen name="AddProperty">{() => <RequirePropertyAccess returnTo="AddProperty"><AddPropertyScreen /></RequirePropertyAccess>}</Stack.Screen><Stack.Screen name="SignIn" component={SignInScreen} />
  <Stack.Screen name="OTP" component={OTPScreen} /><Stack.Screen name="PropertyDetails" component={PropertyDetailsScreen} />
  <Stack.Screen name="Settings" component={SettingsScreen} /><Stack.Screen name="Help" component={HelpScreen} /><Stack.Screen name="SavedPlots" component={SavedPlotsScreen} />
  <Stack.Screen name="About" component={InfoScreen} initialParams={{ title: 'About PlotBy' }} />

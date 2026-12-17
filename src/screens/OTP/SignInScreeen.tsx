@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import {
   View,
@@ -15,6 +15,8 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
+  Keyboard,
+  KeyboardAvoidingView,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -137,8 +139,6 @@ const slides = [
 export default function SignInScreen({ navigation, route }) {
   const [mobile, setMobile] = useState('');
 
-  const [remember, setRemember] = useState(true);
-
   const [selectedCountry, setSelectedCountry] =
     useState(countries[0]);
 
@@ -151,8 +151,18 @@ export default function SignInScreen({ navigation, route }) {
   const [loading, setLoading] = useState(false);
   const [loginMethod, setLoginMethod] = useState('whatsapp');
   const [whatsAppLoading, setWhatsAppLoading] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const carouselRef = useRef(null);
+
+  useEffect(() => {
+    const showEvent = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideEvent = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => {
+      showEvent.remove();
+      hideEvent.remove();
+    };
+  }, []);
 
   // ===================================================
   // MOBILE NUMBER
@@ -262,10 +272,10 @@ export default function SignInScreen({ navigation, route }) {
   // ===================================================
 
   const handleWhatsAppSignIn = async () => {
-    if (mobile.length !== selectedCountry.digits) {
+    if (selectedCountry.code !== '+91' || !/^[6-9]\d{9}$/.test(mobile)) {
       Alert.alert(
         'Invalid Mobile Number',
-        `Please enter a valid ${selectedCountry.digits}-digit mobile number.`
+        'Enter a valid 10-digit Indian mobile number beginning with 6, 7, 8, or 9.'
       );
       return;
     }
@@ -274,12 +284,22 @@ export default function SignInScreen({ navigation, route }) {
 
     try {
       setWhatsAppLoading(true);
-      console.log('Sending WhatsApp OTP to:', fullNumber);
+      console.info('[WhatsApp OTP] Sending code', {
+        countryCode: selectedCountry.code,
+        nationalNumberLength: mobile.length,
+      });
 
       const res = await sendWhatsAppOtp(fullNumber);
 
       if (!res.success) {
-        Alert.alert('Unable to Send OTP', res.error || 'Failed to send WhatsApp OTP.');
+        Alert.alert(
+          'WhatsApp OTP unavailable',
+          res.error || 'We could not send a code right now. You can try again or use SMS.',
+          [
+            { text: 'Try again', style: 'cancel' },
+            { text: 'Use SMS instead', onPress: () => setLoginMethod('sms') },
+          ],
+        );
         return;
       }
 
@@ -334,10 +354,10 @@ export default function SignInScreen({ navigation, route }) {
 
   const renderSlide = ({ item }) => {
     return (
-      <View style={styles.slide}>
+      <View style={[styles.slide, { height: keyboardVisible ? height * 0.2 : height * 0.5 }]}>
         <Image
           source={item.image}
-          style={styles.fullImage}
+          style={[styles.fullImage, { height: keyboardVisible ? height * 0.2 : height * 0.5 }]}
           resizeMode="cover"
         />
       </View>
@@ -349,7 +369,7 @@ export default function SignInScreen({ navigation, route }) {
   // ===================================================
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
 
       <StatusBar
         barStyle="light-content"
@@ -360,7 +380,7 @@ export default function SignInScreen({ navigation, route }) {
           TOP HALF - FULL IMAGE CAROUSEL
       ================================================= */}
 
-      <View style={styles.topSection}>
+      <View style={[styles.topSection, { height: keyboardVisible ? height * 0.2 : height * 0.5 }]}>
 
         <FlatList
           ref={carouselRef}
@@ -467,7 +487,7 @@ export default function SignInScreen({ navigation, route }) {
           Find your perfect plot
         </Text>
 
-        <Text style={styles.loginSubtitle}>
+          <Text style={styles.loginSubtitle}>
           Sign in to discover plots from anywhere
         </Text>
 
@@ -475,6 +495,7 @@ export default function SignInScreen({ navigation, route }) {
             MOBILE NUMBER
         ================================================= */}
 
+        <Text style={styles.phoneLabel}>Mobile number</Text>
         <View style={styles.mobileBox}>
 
           {/* COUNTRY SELECT */}
@@ -512,7 +533,7 @@ export default function SignInScreen({ navigation, route }) {
           <TextInput
             style={styles.mobileInput}
 
-            placeholder="Enter your mobile number"
+            placeholder={`Enter ${selectedCountry.digits}-digit number`}
 
             placeholderTextColor="#7C8FA5"
 
@@ -553,40 +574,11 @@ export default function SignInScreen({ navigation, route }) {
 
         </View>
 
-        {/* =================================================
-            REMEMBER CHECKBOX
-        ================================================= */}
-
-        <TouchableOpacity
-          style={styles.rememberRow}
-          onPress={() =>
-            setRemember(!remember)
-          }
-          activeOpacity={0.8}
-        >
-
-          <View
-            style={[
-              styles.checkbox,
-
-              remember &&
-                styles.checkboxChecked,
-            ]}
-          >
-
-            {remember && (
-              <Text style={styles.checkMark}>
-                ✓
-              </Text>
-            )}
-
-          </View>
-
-          <Text style={styles.rememberText}>
-            Remember my number for faster sign-in
-          </Text>
-
-        </TouchableOpacity>
+        <Text style={styles.deliveryHint}>
+          {loginMethod === 'whatsapp'
+          ? 'We’ll send a 6-digit verification code to this number on WhatsApp.'
+            : 'We’ll send a verification code to this number by SMS.'}
+        </Text>
 
         {/* =================================================
             PRIMARY ACTION BUTTON (WHATSAPP OR SMS)
@@ -769,7 +761,7 @@ export default function SignInScreen({ navigation, route }) {
 
       </Modal>
 
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -793,8 +785,8 @@ const styles = StyleSheet.create({
   // ===================================================
 
   topSection: {
-    height: height * 0.50,
     position: 'relative',
+    overflow: 'hidden',
   },
 
   slide: {
@@ -956,6 +948,20 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
 
+  phoneLabel: {
+    color: '#DDE5EC',
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+
+  deliveryHint: {
+    color: '#9BA8B5',
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+
   // ===================================================
   // MOBILE BOX
   // ===================================================
@@ -1058,56 +1064,6 @@ const styles = StyleSheet.create({
     fontSize: 9,
 
     fontWeight: '600',
-  },
-
-  // ===================================================
-  // REMEMBER
-  // ===================================================
-
-  rememberRow: {
-    flexDirection: 'row',
-
-    alignItems: 'center',
-
-    marginTop: 10,
-  },
-
-  checkbox: {
-    width: 21,
-
-    height: 21,
-
-    borderRadius: 6,
-
-    borderWidth: 1,
-
-    borderColor: '#24e412',
-
-    justifyContent: 'center',
-
-    alignItems: 'center',
-  },
-
-  checkboxChecked: {
-    backgroundColor: '#24e412',
-  },
-
-  checkMark: {
-    color: '#FFFFFF',
-
-    fontSize: 13,
-
-    fontWeight: '900',
-  },
-
-  rememberText: {
-    color: '#C3D0DE',
-
-    fontSize: 11,
-
-    marginLeft: 8,
-
-    flex: 1,
   },
 
   // ===================================================

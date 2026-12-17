@@ -94,7 +94,7 @@ async function handleRequest(req, res) {
       return sendJson(res, 200, {
         status: 'ok',
         service: 'plotby-whatsapp-auth',
-        metaConfigured: whatsappService.isConfigured(),
+        twilioConfigured: whatsappService.isConfigured(),
         supabaseConfigured: Boolean(supabaseAuthService.adminClient),
         timestamp: new Date().toISOString(),
       });
@@ -242,7 +242,7 @@ if (require.main === module) {
     console.log(`Plotby WhatsApp Auth Server listening on http://${HOST}:${PORT}`);
     console.log(`- Health check (Local): http://localhost:${PORT}/api/health`);
     console.log(`- Health check (Wi-Fi LAN / Phone): http://192.168.29.205:${PORT}/api/health`);
-    console.log(`- Meta WhatsApp configured: ${whatsappService.isConfigured() ? 'YES' : 'NO (Set WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID in .env)'}`);
+    console.log(`- Twilio WhatsApp configured: ${whatsappService.isConfigured() ? 'YES' : 'NO (Check TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_WHATSAPP_FROM in .env)'}`);
   });
 }
 

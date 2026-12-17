@@ -1,0 +1,4 @@
+project_id = "gqephvamwwwmjqngneab"
+
+[functions.plotby-authenticate-phone]
+verify_jwt = false
