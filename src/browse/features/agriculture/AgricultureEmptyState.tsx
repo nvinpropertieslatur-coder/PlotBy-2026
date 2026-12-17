@@ -16,7 +16,7 @@ export function AgricultureEmptyState({ hasListings, onClear }: { hasListings: b
 }
 
 const styles = StyleSheet.create({
-  card: { width: '84%', maxWidth: 360, padding: 18, gap: 10, alignItems: 'center', borderRadius: 20,
+  card: { width: '84%', maxWidth: 360, padding: 18, gap: 0, alignItems: 'center', borderRadius: 20,
     backgroundColor: '#0F1211F2', borderColor: border, borderWidth: 1 },
   icon: { padding: 10, backgroundColor: '#7CFF3D20', borderRadius: 24 },
   center: { textAlign: 'center' },
