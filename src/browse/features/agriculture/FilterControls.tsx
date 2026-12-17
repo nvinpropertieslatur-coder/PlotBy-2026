@@ -3,13 +3,14 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AppText } from '../../components/ui';
 import { numberField, type Range } from './filters';
 
-export const green = '#7CFF3D';
-export const background = '#0F1211';
+export const green = '#75FF32';
+export const background = '#101212';
 export const border = '#FFFFFF25';
 
 export function Choice({ label, selected = false, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
     style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}>
+    <View style={[styles.checkbox, selected && styles.checkboxSelected]}>{selected && <AppText style={styles.check}>✓</AppText>}</View>
     <AppText style={selected ? styles.selectedText : undefined}>{label}</AppText>
   </Pressable>;
 }
@@ -77,19 +78,21 @@ export function RangeFields({ label, value, onChange, limit = 0, price = false }
 }
 
 const styles = StyleSheet.create({
-  choice: { minHeight: 44, justifyContent: 'center', backgroundColor: '#FFFFFF10', borderColor: border,
-    borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 7 },
-  selected: { borderColor: green, backgroundColor: '#7CFF3D20' },
+  choice: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 0 },
+  checkbox: { width: 17, height: 17, borderWidth: 2, borderColor: '#A5AEA7', alignItems: 'center', justifyContent: 'center' },
+  checkboxSelected: { borderColor: green, backgroundColor: green },
+  check: { color: background, fontSize: 15, fontWeight: '800', lineHeight: 17 },
+  selected: { borderBottomColor: 'rgba(255,255,255,0.08)' },
   selectedText: { color: '#A8FF60', fontWeight: '700' },
   pressed: { opacity: 0.7 },
-  input: { minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: border, backgroundColor: '#FFFFFF10',
-    paddingHorizontal: 10, color: '#FFFFFF', fontSize: 14 },
+  input: { minHeight: 0, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', backgroundColor: '#202020',
+    paddingHorizontal: 10, color: '#FFFFFF', fontSize: 13 },
   slider: { height: 40, justifyContent: 'center', marginHorizontal: 9 },
   track: { height: 4, borderRadius: 4, backgroundColor: '#FFFFFF30' },
   fill: { height: 4, backgroundColor: green, borderRadius: 4 },
   thumb: { position: 'absolute', width: 18, height: 18, marginLeft: -9, top: -7, borderRadius: 9,
     backgroundColor: green, shadowColor: green, shadowOpacity: 0.4, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
-  range: { gap: 8, padding: 10, borderWidth: 1, borderColor: border, borderRadius: 16, backgroundColor: '#FFFFFF08' },
+  range: { gap: 8, padding: 0 },
   rangeInputs: { flexDirection: 'row', gap: 6 },
   flex: { flex: 1 },
 });

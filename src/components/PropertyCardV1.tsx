@@ -13,6 +13,7 @@ import typographyV1 from '../theme/typography.v1';
 
 import GlassCardV1 from './GlassCardV1';
 import StatusBadgeV1 from './StatusBadgeV1';
+import { getDisplayPropertyStatus } from '../services/propertyStatus';
 
 import { formatPriceInLakhsCrores } from '../utils/priceFormatter';
 
@@ -71,7 +72,7 @@ const PropertyCardV1 = ({
             </View>
           </View>
 
-          <StatusBadgeV1 status={property.status} />
+          <StatusBadgeV1 status={getDisplayPropertyStatus(property)} />
         </View>
 
         {/* AREA SECTION */}

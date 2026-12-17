@@ -2,7 +2,9 @@
 import React, { useMemo, useState, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../lib/supabase';
-import { getPropertyWorkspace } from '../../services/propertyService';
+import { applyPropertyChange, getPropertyWorkspace } from '../../services/propertyService';
+import { subscribeToPropertyChanges } from '../../services/propertyRealtimeService';
+import { getListingStatus, getVerificationStatus } from '../../services/propertyStatus';
 
 import {
   View,
@@ -77,36 +79,45 @@ const MyPropertiesScreen = ({
       let active = true;
       let generation = 0;
       let refreshTimer;
+      let ownerId = null;
 
-      const load = async () => {
+      const load = async ({ quiet = false } = {}) => {
         const request = ++generation;
 
-        setLoading(true);
-        setLoadError('');
-        setProperties([]);
-        setWorkspaceMode(null);
+        if (!quiet) {
+          setLoading(true);
+          setLoadError('');
+        }
 
         try {
           const workspace = await getPropertyWorkspace();
 
           if (active && request === generation) {
+            ownerId = workspace.userId;
             setProperties(workspace.properties || []);
             setWorkspaceMode(workspace.mode);
           }
         } catch (error) {
           if (active && request === generation) {
-            setLoadError(
+            if (!quiet) setLoadError(
               error?.message || 'Unable to load properties.'
             );
           }
         } finally {
           if (active && request === generation) {
-            setLoading(false);
+            if (!quiet) setLoading(false);
           }
         }
       };
 
       void load();
+      const unsubscribe = subscribeToPropertyChanges(event => {
+        if (event.kind === 'foreground' || event.kind === 'reconnected') {
+          void load({ quiet: true });
+        } else {
+          setProperties(current => applyPropertyChange(current, event, ownerId, true));
+        }
+      });
 
       const {
         data: { subscription },
@@ -136,6 +147,7 @@ const MyPropertiesScreen = ({
       return () => {
         active = false;
         generation++;
+        unsubscribe();
         clearTimeout(refreshTimer);
         subscription.unsubscribe();
       };
@@ -184,10 +196,8 @@ const MyPropertiesScreen = ({
         return false;
       }
 
-      const status =
-        typeof property.status === 'string'
-          ? property.status.toLowerCase()
-          : '';
+      const status = getListingStatus(property);
+      const verificationStatus = getVerificationStatus(property);
       const typeValue =
         property.property_type || property.type;
 
@@ -215,8 +225,10 @@ const MyPropertiesScreen = ({
           ? ''
           : `${property.total_area} sq.ft.`.toLowerCase();
 
-      const isUnverified = ['pending', 'pending_verification', 'rejected', 'unverified'].includes(status);
-      const matchesFilter = activeFilter === 'all' || status === activeFilter || (activeFilter === 'unverified' && isUnverified);
+      const matchesFilter = activeFilter === 'all'
+        || (activeFilter === 'verified' && verificationStatus === 'verified')
+        || (activeFilter === 'unverified' && verificationStatus !== 'verified')
+        || (activeFilter === 'archived' && (status === 'archived' || property.archived === true || property.is_archived === true));
 
       const matchesSearch =
         !searchText ||
@@ -298,7 +310,7 @@ const MyPropertiesScreen = ({
               {
                 properties.filter(
                   (property) =>
-                    property.status === 'verified'
+                    getVerificationStatus(property) === 'verified'
                 ).length
               }
             </Text>
