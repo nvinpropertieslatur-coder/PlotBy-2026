@@ -29,7 +29,7 @@ import PropertyCardV1 from '../../components/PropertyCardV1';
 import PropertyTypeCardV1 from '../../components/PropertyTypeCardV1';
 import GlassCardV1 from '../../components/GlassCardV1';
 
-import { Menu } from 'lucide-react-native';
+import { Menu, RefreshCw } from 'lucide-react-native';
 import ScreenHeaderV1 from '../../components/ScreenHeaderV1';
 import { NetworkErrorModal } from '../../components/modals';
 
@@ -264,28 +264,36 @@ const MyPropertiesScreen = ({
             title="My Properties"
             onBack={onBack}
             subtitle="Manage your listed properties"
-            rightAction={toggleMenu}
             rightElement={
-              <Menu
-                size={24}
-                color={colorsV1.primaryColor}
-              />
+              <View style={styles.headerActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh properties"
+                  accessibilityState={{ disabled: loading }}
+                  disabled={loading}
+                  onPress={handleRetry}
+                  style={({ pressed }) => [styles.headerActionButton, pressed && styles.headerActionPressed, loading && styles.refreshButtonDisabled]}
+                >
+                  <RefreshCw size={19} color={colorsV1.primaryColor} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open profile menu"
+                  onPress={toggleMenu}
+                  style={({ pressed }) => [styles.menuActionButton, pressed && styles.headerActionPressed]}
+                >
+                  <Menu size={24} color={colorsV1.primaryColor} />
+                </Pressable>
+              </View>
             }
           />
         </View>
 
-        {/* WELCOME */}
-        <View style={styles.welcomeSection}>
-          <View style={styles.welcomeText}>
-            <Text style={styles.welcomeTitle}>
-              Your Properties
-            </Text>
-
-            <Text style={styles.welcomeSubtitle}>
-              Manage, edit, and track your property listings.
-            </Text>
+        <View style={styles.sectionIntro}>
+          <View style={styles.sectionIntroCopy}>
+            <Text style={styles.welcomeTitle}>Your Properties</Text>
+            <Text style={styles.welcomeSubtitle}>Manage, edit, and track your property listings.</Text>
           </View>
-
           <ButtonV1
             title="+ Add Property"
             onPress={handleAddProperty}
@@ -300,9 +308,7 @@ const MyPropertiesScreen = ({
               {properties.length}
             </Text>
 
-            <Text style={styles.summaryLabel}>
-              Total Properties
-            </Text>
+            <Text style={styles.summaryLabel}>Total Properties</Text>
           </GlassCardV1>
 
           <GlassCardV1 style={styles.summaryCard}>
@@ -749,44 +755,79 @@ const styles = StyleSheet.create({
   },
 
   headerWrapper: {
-    marginBottom: 20,
+    marginBottom: 14,
   },
 
-  welcomeSection: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+
+  headerActionButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colorsV1.borderColor,
+    borderRadius: 13,
+    backgroundColor: colorsV1.cardBackgroundLight,
+  },
+
+  menuActionButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  headerActionPressed: {
+    opacity: 0.7,
+  },
+
+  sectionIntro: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 16,
+    gap: 12,
+    marginBottom: 18,
   },
 
-  welcomeText: {
+  sectionIntroCopy: {
     flex: 1,
   },
 
   welcomeTitle: {
     color: colorsV1.textPrimary,
-    ...typographyV1.h1,
+    ...typographyV1.h2,
   },
 
   welcomeSubtitle: {
-    marginTop: 5,
+    marginTop: 3,
     color: colorsV1.textSecondary,
-    ...typographyV1.body,
+    ...typographyV1.caption,
+  },
+
+  refreshButtonDisabled: {
+    opacity: 0.55,
   },
 
   addButton: {
-    minWidth: 145,
+    minWidth: 138,
+    minHeight: 44,
+    borderRadius: 13,
   },
 
   summaryRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 24,
+    gap: 9,
+    marginTop: 16,
   },
 
   summaryCard: {
     flex: 1,
-    minHeight: 92,
+    minHeight: 96,
     padding: 16,
     justifyContent: 'center',
   },
@@ -794,14 +835,15 @@ const styles = StyleSheet.create({
   summaryNumber: {
     color: colorsV1.primaryColor,
     ...typographyV1.h1,
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '700',
   },
 
   summaryLabel: {
-    marginTop: 4,
+    marginTop: 3,
     color: colorsV1.textSecondary,
     ...typographyV1.caption,
+    fontSize: 11,
   },
 
   typePickerOverlay: {
@@ -848,11 +890,11 @@ const styles = StyleSheet.create({
   },
 
   searchSection: {
-    marginTop: 24,
+    marginTop: 18,
   },
 
   filterSection: {
-    marginTop: 18,
+    marginTop: 15,
   },
 
   filterTitle: {
@@ -868,7 +910,7 @@ const styles = StyleSheet.create({
   },
 
   resultHeader: {
-    marginTop: 26,
+    marginTop: 21,
     marginBottom: 12,
     flexDirection: 'row',
     alignItems: 'flex-end',

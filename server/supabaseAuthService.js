@@ -157,6 +157,15 @@ class SupabaseAuthService {
       // the dashboard presents that stored value as Unverified.
       const unverifiedValue = isAgriculture ? 'pending' : 'unverified';
       update = { verification_status: action === 'verify' ? 'verified' : action === 'reject' ? 'rejected' : unverifiedValue };
+      // Persist verification attribution only when the source table has the
+      // corresponding existing columns. Some deployments have these fields
+      // on properties but not agricultural_properties.
+      if (Object.prototype.hasOwnProperty.call(existing, 'verified_by')) {
+        update.verified_by = action === 'verify' ? verifiedBy.trim() : null;
+      }
+      if (Object.prototype.hasOwnProperty.call(existing, 'verified_at')) {
+        update.verified_at = action === 'verify' ? new Date().toISOString() : null;
+      }
       if (action === 'reject' && Object.prototype.hasOwnProperty.call(existing, 'rejection_reason')) {
         update.rejection_reason = rejectionReason.trim();
       }
@@ -189,9 +198,10 @@ class SupabaseAuthService {
       throw fail(502, `${sourceTable}: ${error.message}`);
     }
     if (!data) throw fail(404, 'Property was not updated.');
-    return { action, property: { ...data, source_table: sourceTable }, auditDetailsPersisted: false,
+    return { action, property: { ...data, source_table: sourceTable }, verifierDetailsPersisted: isVerification && Object.prototype.hasOwnProperty.call(existing, 'verified_by') && Object.prototype.hasOwnProperty.call(existing, 'verified_at'),
       rejectionReasonPersisted: action === 'reject' && Object.prototype.hasOwnProperty.call(existing, 'rejection_reason'),
-      notice: isVerification ? 'Verification status saved. The existing schema does not store checklist answers or verifier name.' : undefined };
+      checklistPersisted: false,
+      notice: isVerification ? 'Verification status saved. Checklist answers are not stored by the current schema.' : undefined };
   }
 
   /**

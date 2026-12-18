@@ -57,27 +57,16 @@ const ScreenHeaderV1 = ({
       </View>
 
       {/* RIGHT */}
-      {rightAction && (
+      {rightElement ? (
+        <View style={styles.rightElements}>
+          {rightElement}
+        </View>
+      ) : rightAction && (
         <Pressable
           onPress={rightAction}
-          style={({ pressed }) => [
-            rightElement
-              ? styles.rightElementButton
-              : styles.rightButton,
-            pressed && styles.pressed,
-          ]}
+          style={({ pressed }) => [styles.rightButton, pressed && styles.pressed]}
         >
-
-          {rightElement ? (
-            rightElement
-          ) : (
-            rightIcon && (
-              <Text style={styles.rightIcon}>
-                {rightIcon}
-              </Text>
-            )
-          )}
-
+          {rightIcon && <Text style={styles.rightIcon}>{rightIcon}</Text>}
         </Pressable>
       )}
 
@@ -154,6 +143,12 @@ const styles = StyleSheet.create({
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  rightElements: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
 
   rightIcon: {

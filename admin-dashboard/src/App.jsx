@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import {
   AlertCircle, Archive, ArrowUp, BadgeCheck, Bell, Building2, ChevronDown, ChevronRight,
-  ClipboardCheck, FileSearch, LayoutDashboard, LogOut, MapPin, Menu, Search,
+  ClipboardCheck, ExternalLink, FileSearch, LayoutDashboard, LocateFixed, LogOut, MapPin, Menu, Search,
   Settings, ShieldCheck, Sprout, Tag, Trash2, X,
 } from 'lucide-react';
 import { API_BASE, clearToken, fetchProperties, login, logout, manageProperty, validateSession } from './services/api.js';
@@ -96,7 +96,7 @@ function DashboardShell({ session, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [toast, setToast] = useState('');
+  const [actionDialog, setActionDialog] = useState(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState(() => {
     try { return JSON.parse(window.localStorage.getItem('plotby.dashboard.notifications.v1') || '[]'); }
@@ -212,14 +212,24 @@ function DashboardShell({ session, onLogout }) {
   }), [notifications, rows]);
   const unreadCount = useMemo(() => pendingNotifications.reduce((count, item) => count + Number(!item.read), 0), [pendingNotifications]);
   const active = navItems.find(item => item.to === normalizedPath)?.label || (normalizedPath.startsWith('/property/') ? 'Property Details' : 'Overview');
-  const showToast = message => { setToast(message); window.setTimeout(() => setToast(''), 4500); };
   const openProperty = property => navigateTo(`/property/${encodeURIComponent(property.id)}?source=${encodeURIComponent(property.source_table)}`);
   const onManageProperty = async (property, action, details) => {
     const result = await manageProperty(property.id, property.source_table, action, details);
     await refresh();
-    showToast(action === 'delete' ? 'Property deleted.' : action === 'verify' || action === 'reject' ? `${action === 'verify' ? 'Verified' : 'Rejected'} status saved. Checklist details are not stored by the current schema.` : `Listing status set to ${action === 'sold' ? 'Sold Out' : action === 'activate' ? 'Active' : 'Archived'}.`);
+    const messages = {
+      verify: ['Property Verified', Object.prototype.hasOwnProperty.call(property, 'verified_by') && Object.prototype.hasOwnProperty.call(property, 'verified_at') ? 'The status, verifier name, and verification time were saved. Checklist answers are not stored.' : 'The property verification status was saved. This table has no verifier audit fields.'],
+      reject: ['Property Rejected', 'The property rejection status was saved successfully.'],
+      unverify: ['Marked Unverified', 'The property verification status was reset to unverified.'],
+      sold: ['Marked as Sold Out', 'The property listing status was saved as sold.'],
+      archive: ['Property Archived', 'The property listing status was saved as archived.'],
+      activate: ['Property Restored', 'The property listing status was saved as active.'],
+      delete: ['Property Deleted', 'The property was deleted successfully.'],
+    };
+    const [title, message] = messages[action] || ['Done', 'The property update was saved successfully.'];
+    setActionDialog({ title, message });
     return result;
   };
+  const onAlreadyVerified = () => setActionDialog({ title: 'Already Verified', message: 'This property is already verified. No changes were made.' });
   const propertyMatch = /^\/property\/([^/]+)$/.exec(normalizedPath);
   const sourceTable = new URLSearchParams(window.location.search).get('source');
   let currentPage;
@@ -233,7 +243,7 @@ function DashboardShell({ session, onLogout }) {
   else if (normalizedPath === '/sold') currentPage = <PropertyList rows={rows} loading={loading} onOpen={openProperty} filter="sold" title="Sold Properties" />;
   else if (normalizedPath === '/archived') currentPage = <PropertyList rows={rows} loading={loading} onOpen={openProperty} filter="archived" title="Archived Properties" />;
   else if (normalizedPath === '/settings') currentPage = <SettingsPage session={session} onLogout={onLogout} />;
-  else if (propertyMatch) currentPage = <PropertyDetails rows={rows} propertyId={decodeURIComponent(propertyMatch[1])} sourceTable={sourceTable} onBack={() => navigateTo('/properties')} onManage={onManageProperty} />;
+  else if (propertyMatch) currentPage = <PropertyDetails rows={rows} propertyId={decodeURIComponent(propertyMatch[1])} sourceTable={sourceTable} onBack={() => navigateTo('/properties')} onManage={onManageProperty} onAlreadyVerified={onAlreadyVerified} />;
   else currentPage = <Navigate to="/" replace />;
 
   return <div className="app-frame">
@@ -258,7 +268,7 @@ function DashboardShell({ session, onLogout }) {
         {currentPage}
       </main>
     </section>
-    {toast && <div className="toast"><AlertCircle size={18} />{toast}<button onClick={() => setToast('')} aria-label="Dismiss"><X size={16} /></button></div>}
+    {actionDialog && <div className="modal-backdrop action-feedback-backdrop" role="presentation"><section className="panel action-feedback-modal" role="dialog" aria-modal="true" aria-labelledby="action-feedback-title"><div className="action-feedback-icon"><BadgeCheck size={27} /></div><h2 id="action-feedback-title">{actionDialog.title}</h2><p>{actionDialog.message}</p><button className="primary-button" autoFocus onClick={() => setActionDialog(null)}>Done</button></section></div>}
   </div>;
 }
 
@@ -334,10 +344,11 @@ function PropertyList({ rows, loading, onOpen, filter = 'all', title = 'All Prop
   </>;
 }
 
-function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage }) {
+function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage, onAlreadyVerified }) {
   const [busyAction, setBusyAction] = useState('');
   const [actionError, setActionError] = useState('');
   const [modalAction, setModalAction] = useState('');
+  const [mapResetToken, setMapResetToken] = useState(0);
   const [checklist, setChecklist] = useState([false, false, false, false, false]);
   const [verifiedBy, setVerifiedBy] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
@@ -346,10 +357,17 @@ function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage }) {
   const contact = getContact(property);
   const status = verificationStatus(property);
   const currentListingStatus = listingStatus(property);
+  const latitude = property.latitude == null || property.latitude === '' ? NaN : Number(property.latitude);
+  const longitude = property.longitude == null || property.longitude === '' ? NaN : Number(property.longitude);
+  const hasCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+  const mapBounds = hasCoordinates ? [Math.max(-180, longitude - 0.01), Math.max(-90, latitude - 0.01), Math.min(180, longitude + 0.01), Math.min(90, latitude + 0.01)].join(',') : '';
+  const mapEmbedUrl = hasCoordinates ? `https://www.openstreetmap.org/export/embed.html?bbox=${mapBounds}&layer=mapnik&marker=${latitude},${longitude}` : '';
+  const mapOpenUrl = hasCoordinates ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${latitude},${longitude}`)}` : '';
   const actions = getManagementActionOptions(property).map(action => ({ ...action, ...managementActionPresentation[action.id], ...(action.id === 'archive' && currentListingStatus === 'archived' ? { label: 'Reactivate Property', icon: BadgeCheck } : {}) }));
   async function runAction(action) {
     const selectedAction = actions.find(item => item.id === action);
     if (!selectedAction?.supported || busyAction) return;
+    if (action === 'verify' && status === 'verified') { onAlreadyVerified(); return; }
     if (action === 'verify' || action === 'reject') { setModalAction(action); setActionError(''); return; }
     if (action === 'delete' && !window.confirm(`Delete ${getTitle(property)} permanently? This cannot be undone.`)) return;
     const effectiveAction = action === 'archive' && currentListingStatus === 'archived' ? 'activate' : action;
@@ -376,7 +394,7 @@ function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage }) {
   }
   const detailRows = [
     ['Property ID', property.id], ['Property type', getType(property)], ['Contact name', contact.name], ['Contact number', contact.phone], ['Contact role', property.contact_role],
-    ['Address', property.address], ['City', property.city], ['Pincode', property.pincode],
+    ['Address', property.address], ['City', property.city], ['Pincode', property.pincode], ['Latitude', hasCoordinates ? latitude : null], ['Longitude', hasCoordinates ? longitude : null],
     ['Area', property.total_area == null ? null : `${property.total_area} ${property.area_unit || (property.source_table === 'agricultural_properties' ? 'acre' : 'sq.ft.')}`],
     ['Length', property.length], ['Width', property.width], ['Price', formatMoney(property.total_amount)],
     ['Rate', property.source_table === 'properties' ? property.rate_per_sqft : property.rate_per_unit],
@@ -384,6 +402,7 @@ function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage }) {
     ['Water sources', property.water_sources], ['Agriculture details', property.agriculture_details], ['Building information', property.building_information],
     ['Floor', property.floor], ['Flat number', property.flat_number], ['Carpet area', property.carpet_area], ['Specifications', property.property_specifications],
     ['Facing', property.facing], ['RERA registered', property.maha_rera_registered == null ? null : property.maha_rera_registered ? 'Yes' : 'No'],
+    ['Verified by', property.verified_by], ['Verified at', formatDate(property.verified_at)],
     ['Submitted', formatDate(property.created_at)], ['Updated', formatDate(property.updated_at)],
     ['Verification status', status ? friendlyStatus(status) : 'No recognized verification value'],
     ['Listing status', currentListingStatus ? friendlyStatus(currentListingStatus) : 'Not available in this table'],
@@ -395,8 +414,9 @@ function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage }) {
       {property.description && <div className="description-block"><h3>Description</h3><p>{String(property.description)}</p></div>}
       {!!media.length && <div className="media-block"><h3>Available documents and media</h3><p>Existing property fields only. No inspection evidence is stored in the supplied schema.</p>{media.map((value, index) => <MediaValue key={index} value={value} />)}</div>}
     </section>
+    <section className="panel property-map-panel"><div className="property-map-heading"><div><h2>Location verification</h2><p>{getLocation(property)}</p></div>{hasCoordinates && <a className="map-open-link" href={mapOpenUrl} target="_blank" rel="noreferrer"><MapPin size={15} />Open in Maps<ExternalLink size={13} /></a>}</div>{hasCoordinates ? <><div className="property-map-frame"><iframe key={mapResetToken} title={`Map location for ${getTitle(property)}`} src={mapEmbedUrl} loading="lazy" referrerPolicy="no-referrer-when-downgrade" /><button className="map-recenter-button" type="button" aria-label="Return map to property location" title="Return to property location" onClick={() => setMapResetToken(token => token + 1)}><LocateFixed size={18} /></button></div><div className="property-coordinates"><MapPin size={14} /><span>Entered coordinates</span><code>{latitude}, {longitude}</code></div></> : <div className="property-map-missing"><MapPin size={17} /><span>No valid map coordinates were submitted for this property.</span></div>}</section>
     <section className="panel detail-actions-panel"><div><h2>Property management</h2><p>Changes are available to any authenticated dashboard session. Changes are confirmed by Supabase before success is shown.</p></div><div className="management-action-grid">{actions.map(({ id: actionId, label, icon: Icon, supported, reason }) => <div className={`management-action-wrap ${supported ? '' : 'unsupported'}`} key={actionId}><button className={`management-action action-${actionId}`} disabled={!!busyAction || !supported} title={reason || undefined} aria-describedby={!supported ? `reason-${actionId}` : undefined} onClick={() => void runAction(actionId)}><Icon size={17} /><span>{busyAction === actionId ? 'Working…' : label}</span></button>{!supported && <small id={`reason-${actionId}`} className="action-reason">{reason}</small>}</div>)}</div>{actionError && <p className="error-message" role="alert"><AlertCircle size={16} />{actionError}</p>}</section>
-    {modalAction && <div className="modal-backdrop" role="presentation"><section className="panel verification-modal" role="dialog" aria-modal="true" aria-labelledby="verification-title"><button className="icon-button modal-close" aria-label="Close" onClick={() => setModalAction('')}><X size={18} /></button><div className="eyebrow">PROPERTY REVIEW</div><h2 id="verification-title">{modalAction === 'verify' ? 'Verify Property' : 'Reject Property'}</h2><p>{getTitle(property)}</p>{modalAction === 'verify' ? <><div className="checklist">{['Property location is correct.', 'I have personally visited the property.', 'Property details and measurements are correct.', 'Property ownership / agent details have been checked.', 'Property photographs and documents have been checked.'].map((item, index) => <label key={item}><input type="checkbox" checked={checklist[index]} onChange={event => setChecklist(values => values.map((value, i) => i === index ? event.target.checked : value))} />{item}</label>)}</div><label className="field-label" htmlFor="verified-by">Verified By (Agent Name)</label><input id="verified-by" className="text-input" value={verifiedBy} onChange={event => setVerifiedBy(event.target.value)} placeholder="Enter the agent who inspected the property" /></> : <><label className="field-label" htmlFor="rejection-reason">Rejection reason</label><textarea id="rejection-reason" className="text-input" rows="4" value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} placeholder="Explain why this property is rejected" /></>}<p className="metric-footnote">The current schema stores only the status. Checklist, verifier name, and rejection reason are not persisted.</p>{actionError && <p className="error-message" role="alert"><AlertCircle size={16} />{actionError}</p>}<div className="modal-actions"><button className="outline-button" onClick={() => setModalAction('')}>Cancel</button><button className="primary-button" disabled={!!busyAction || (modalAction === 'verify' ? checklist.some(value => !value) || !verifiedBy.trim() : !rejectionReason.trim())} onClick={() => void submitVerification()}>{busyAction ? 'Saving…' : modalAction === 'verify' ? 'Confirm Verification' : 'Confirm Rejection'}</button></div></section></div>}
+    {modalAction && <div className="modal-backdrop" role="presentation"><section className="panel verification-modal" role="dialog" aria-modal="true" aria-labelledby="verification-title"><button className="icon-button modal-close" aria-label="Close" onClick={() => setModalAction('')}><X size={18} /></button><div className="eyebrow">PROPERTY REVIEW</div><h2 id="verification-title">{modalAction === 'verify' ? 'Verify Property' : 'Reject Property'}</h2><p>{getTitle(property)}</p>{modalAction === 'verify' ? <>{hasCoordinates ? <a className="verification-map-link" href={mapOpenUrl} target="_blank" rel="noreferrer"><MapPin size={15} />Review entered map location ({latitude}, {longitude})<ExternalLink size={13} /></a> : <p className="verification-map-missing">No valid map coordinates were submitted; verify the location using the property address.</p>}<div className="checklist">{['Property location is correct.', 'I have personally visited the property.', 'Property details and measurements are correct.', 'Property ownership / agent details have been checked.', 'Property photographs and documents have been checked.'].map((item, index) => <label key={item}><input type="checkbox" checked={checklist[index]} onChange={event => setChecklist(values => values.map((value, i) => i === index ? event.target.checked : value))} />{item}</label>)}</div><label className="field-label" htmlFor="verified-by">Verified By (Agent Name)</label><input id="verified-by" className="text-input" value={verifiedBy} onChange={event => setVerifiedBy(event.target.value)} placeholder="Enter the agent who inspected the property" /></> : <><label className="field-label" htmlFor="rejection-reason">Rejection reason</label><textarea id="rejection-reason" className="text-input" rows="4" value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} placeholder="Explain why this property is rejected" /></>}<p className="metric-footnote">{Object.prototype.hasOwnProperty.call(property, 'verified_by') && Object.prototype.hasOwnProperty.call(property, 'verified_at') ? 'Verified By and verification time are saved to this property. Checklist answers are not stored.' : 'This table does not include verifier audit fields; only the verification status can be saved.'}</p>{actionError && <p className="error-message" role="alert"><AlertCircle size={16} />{actionError}</p>}<div className="modal-actions"><button className="outline-button" onClick={() => setModalAction('')}>Cancel</button><button className="primary-button" disabled={!!busyAction || (modalAction === 'verify' ? checklist.some(value => !value) || !verifiedBy.trim() : !rejectionReason.trim())} onClick={() => void submitVerification()}>{busyAction ? 'Saving…' : modalAction === 'verify' ? 'Confirm Verification' : 'Confirm Rejection'}</button></div></section></div>}
   </>;
 }
 

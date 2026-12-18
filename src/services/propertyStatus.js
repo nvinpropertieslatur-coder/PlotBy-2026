@@ -37,5 +37,7 @@ export function getDisplayPropertyStatus(property) {
   if (verification === 'rejected') return 'rejected';
   if (verification !== 'verified') return 'unverified';
   const listing = getListingStatus(property);
-  return listing || 'verified';
+  // Verification is the primary profile/detail badge. Keep terminal listing
+  // states visible, but don't label a verified active listing as "Active".
+  return ['sold_out', 'archived'].includes(listing) ? listing : 'verified';
 }

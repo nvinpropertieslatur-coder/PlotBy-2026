@@ -29,7 +29,7 @@ const featureSlides = [
     title: 'Unlimited Location Links',
     description:
       'Share property locations instantly and help buyers find the right place faster.',
-    //image: require('../assets/location-feature.png'),
+    image: require('../../../assets/subscription-location-links.png'),
   },
 
   {
@@ -38,7 +38,7 @@ const featureSlides = [
     title: 'Enhanced Chat',
     description:
       'Connect with property owners and agents through a smoother and faster chat experience.',
-    //image: require('../assets/chat-feature.png'),
+    image: require('../../../assets/subscription-enhanced-chat.png'),
   },
 
   {
@@ -47,7 +47,7 @@ const featureSlides = [
     title: 'Find Your Perfect Property',
     description:
       'Discover properties that match your needs, location and budget with ease.',
-    //image: require('../assets/property-feature.png'),
+    image: require('../../../assets/subscription-perfect-property.png'),
   },
 ];
 
@@ -171,7 +171,7 @@ const SubscriptionScreen = ({ navigation }) => {
           <Image
             source={slide.image}
             style={styles.featureImage}
-            resizeMode="cover"
+            resizeMode="contain"
           />
 
         </View>
@@ -592,7 +592,7 @@ featurePromoCard: {
 featureImageContainer: {
   width: '100%',
 
-  height: 190,
+  height: Math.min(SCREEN_WIDTH - 40, 380),
 
   backgroundColor:
     colorsV1.backgroundSecondary,

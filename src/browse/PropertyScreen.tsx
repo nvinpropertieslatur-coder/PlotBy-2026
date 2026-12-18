@@ -77,25 +77,28 @@ export default function PropertyScreen() {
   const [previousFilterKey, setPreviousFilterKey] = useState(filterKey);
   const effectivePage = previousFilterKey === filterKey ? currentPage : 1;
   const serverOptions = useMemo(() => ({
-    enabled: true,
+    // Load the complete active feed for list mode so filtering to verified
+    // records happens before client pagination, rather than hiding rows from
+    // a server page and producing empty/miscounted pages.
+    enabled: viewMode === 'map',
     category: agricultureSelected ? 'agriculture' : 'plots',
     page: effectivePage - 1,
     plotFilters: filters,
     agricultureFilters,
     sort: filters.sort,
-  }), [agricultureSelected, agricultureFilters, effectivePage, filters]);
+  }), [agricultureSelected, agricultureFilters, effectivePage, filters, viewMode]);
   const { plots: allPlots, agriculture, loading, error, refresh, serverMeta } = useCityPlots(activeCity.id, serverOptions);
   const agricultureRecords: readonly PropertyRecord[] = agriculture;
-  const serverMode = SERVER_PAGINATION_RPC_ENABLED;
+  const serverMode = SERVER_PAGINATION_RPC_ENABLED && viewMode === 'map';
   const matchingPlots = useMemo(() => {
     if (serverMode) {
       return agricultureSelected
         ? agricultureRecords.map(record => propertyToPlot(record, { allowMissingCoordinates: true })).filter((plot): plot is Plot => plot !== null)
         : allPlots;
     }
-    if (!agricultureSelected) return sortPlots(allPlots.filter(plot => matchesFilters(plot, filters)), filters.sort);
+    if (!agricultureSelected) return sortPlots(allPlots.filter(plot => (plot as any).verified === true && matchesFilters(plot, filters)), filters.sort);
     return agricultureRecords.filter(record => matchesAgriculture(record, agricultureFilters))
-      .map(record => propertyToPlot(record, { allowMissingCoordinates: true })).filter((plot): plot is Plot => plot !== null);
+      .map(record => propertyToPlot(record, { allowMissingCoordinates: true })).filter((plot): plot is Plot => plot !== null && plot.verified === true);
   }, [agricultureSelected, agricultureRecords, agricultureFilters, allPlots, filters, serverMode]);
   const serverCategory = agricultureSelected ? serverMeta.agriculture : serverMeta.plots;
   const totalItems = serverMode ? serverCategory.totalCount : matchingPlots.length;
