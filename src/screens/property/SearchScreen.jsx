@@ -2,8 +2,9 @@ import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import PropertyCardV1 from '../../components/PropertyCardV1';
 import SearchBarV1 from '../../components/SearchBarV1';
+import { PropertyListCard } from '../../browse/features/plots/components/PropertyList';
+import { propertyToPlot } from '../../browse/features/plots/propertyAdapter';
 import { AppText } from '../../browse/components/ui';
 import { applyPropertyChange, getProperties } from '../../services/propertyService';
 import { subscribeToPropertyChanges } from '../../services/propertyRealtimeService';
@@ -56,6 +57,10 @@ export default function SearchScreen({ navigation }) {
     return filterAndSortProperties(properties, { query, propertyType, minPrice, maxPrice, minArea, maxArea, sort });
   }, [maxArea, maxPrice, minArea, minPrice, properties, propertyType, query, sort]);
 
+  const resultPlots = useMemo(() => results
+    .map(property => ({ property, plot: propertyToPlot(property, { allowMissingCoordinates: true }) }))
+    .filter(entry => entry.plot), [results]);
+
   const openProperty = property => navigation.navigate('PropertyDetails', {
     propertyId: String(property.id),
     property,
@@ -92,10 +97,10 @@ export default function SearchScreen({ navigation }) {
 
         {loading && properties.length === 0 && <View style={styles.state}><ActivityIndicator color={colorsV1.primaryColor} /><AppText style={styles.subtitle}>Loading properties…</AppText></View>}
         {!!error && <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.errorCard}><AppText style={styles.errorText}>{error}</AppText><AppText style={styles.subtitle}>Tap to retry</AppText></Pressable>}
-        {!loading && !error && results.map(property => (
-          <PropertyCardV1
+        {!loading && !error && resultPlots.map(({ property, plot }) => (
+          <PropertyListCard
             key={`${property.source_table || 'properties'}:${property.id}`}
-            property={property}
+            plot={plot}
             onPress={() => openProperty(property)}
           />
         ))}

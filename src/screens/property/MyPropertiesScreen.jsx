@@ -568,15 +568,6 @@ const MyPropertiesScreen = ({
             />
 
             <MenuOption
-              icon="?"
-              title="Help & Support"
-              onPress={() => {
-                setMenuOpen(false);
-                onHelp?.();
-              }}
-            />
-
-            <MenuOption
               icon="⚙"
               title="Settings"
               onPress={() => {

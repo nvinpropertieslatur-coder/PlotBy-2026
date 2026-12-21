@@ -206,9 +206,6 @@ export const PlotCard = memo(function PlotCard({
 
         {/* RIGHT: PRICE */}
         <View style={styles.priceColumn}>
-          <AppText style={styles.verification}>{displayStatusText(plot)}</AppText>
-          
-
           <AppText
             style={styles.rate}
             numberOfLines={1}

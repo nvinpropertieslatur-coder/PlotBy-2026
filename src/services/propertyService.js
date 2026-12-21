@@ -192,6 +192,33 @@ function writableData(data, table) {
   return result;
 }
 
+function newPropertyId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, character => {
+    const random = Math.random() * 16 | 0;
+    const value = character === 'x' ? random : (random & 0x3 | 0x8);
+    return value.toString(16);
+  });
+}
+
+function normalizeFacingForTable(value, table) {
+  const values = Array.isArray(value)
+    ? value
+    : value == null || value === ''
+      ? []
+      : String(value).split(',');
+  const cleaned = values
+    .map(entry => String(entry ?? '').trim())
+    .filter(Boolean);
+  return table === AGRICULTURE_TABLE ? (cleaned.join(', ') || null) : cleaned;
+}
+
+function samePersistedValue(left, right) {
+  if (Array.isArray(left) || Array.isArray(right)) return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  if (left == null || right == null) return left == null && right == null;
+  return String(left) === String(right);
+}
+
 export async function saveProperty(data, { propertyId, propertyType, sourceTable } = {}) {
   const session = await getCurrentPropertySession();
   const user = session?.user;
@@ -200,6 +227,11 @@ export async function saveProperty(data, { propertyId, propertyType, sourceTable
   if (user) await checkSameAccount(user);
   const ownerColumn = ownerColumnFor(table);
   const payload = { ...writableData(data, table), ...(user ? { [ownerColumn]: session.user.id } : {}) };
+  if (Object.prototype.hasOwnProperty.call(payload, 'facing')) {
+    payload.facing = normalizeFacingForTable(payload.facing, table);
+  }
+  const insertId = propertyId ? null : newPropertyId();
+  if (insertId) payload.id = insertId;
   if (!propertyId) {
     payload.verification_status = table === AGRICULTURE_TABLE ? 'pending' : 'unverified';
     if (table === REGULAR_TABLE) payload.status = 'active';
@@ -212,8 +244,44 @@ export async function saveProperty(data, { propertyId, propertyType, sourceTable
     operation: propertyId ? 'update' : 'insert',
     columns: Object.keys(payload).sort(),
   });
-  const query = propertyId ? supabase.from(table).update(payload).eq('id', propertyId).eq(ownerColumn, user.id) : supabase.from(table).insert(payload);
-  const { data: savedRows, error } = await query.select();
+  if (propertyId) {
+    const diagnostic = await supabase.from(table).select('id,user_id,facing').eq('id', propertyId).maybeSingle();
+    console.info('[Properties] Pre-update diagnostic:', {
+      table,
+      propertyId,
+      data: diagnostic.data,
+      error: diagnostic.error ? {
+        message: diagnostic.error.message,
+        code: diagnostic.error.code,
+        details: diagnostic.error.details,
+        hint: diagnostic.error.hint,
+      } : null,
+    });
+    if (diagnostic.error) throwDatabaseError(diagnostic.error, table);
+    if (!diagnostic.data) throw new Error(`Cannot update ${table} record ${propertyId}: it is not visible to the authenticated Supabase client.`);
+    console.info('[Properties] Ownership diagnostic:', {
+      recordUserId: diagnostic.data.user_id,
+      authenticatedUserId: user?.id,
+      ownerMatches: diagnostic.data.user_id === user?.id,
+    });
+  }
+  // RLS is the authorization boundary for updates. Filtering by the primary
+  // key here lets Supabase distinguish an authorized update from a row that
+  // is invisible to the current owner policy, without weakening that policy.
+  const query = propertyId ? supabase.from(table).update(payload).eq('id', propertyId) : supabase.from(table).insert(payload);
+  const { data: savedRows, error } = await query.select('*').maybeSingle();
+  console.info('[Properties] Raw update response:', {
+    table,
+    propertyId,
+    data: savedRows,
+    returnedRows: savedRows ? 1 : 0,
+    error: error ? {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+    } : null,
+  });
   if (error) {
     console.error(`[Properties] Supabase INSERT/UPDATE failed for ${table}:`, {
       operation: propertyId ? 'UPDATE' : 'INSERT',
@@ -225,8 +293,31 @@ export async function saveProperty(data, { propertyId, propertyType, sourceTable
     throwDatabaseError(error, table);
   }
   if (user) await checkSameAccount(user);
-  const saved = Array.isArray(savedRows) ? savedRows[0] : savedRows;
-  if (!saved) throw new Error('Supabase did not return the saved property. No success was recorded.');
+  let saved = savedRows;
+  if (!saved && propertyId) {
+    const persisted = await getPropertyDetails(propertyId, table);
+    const persistedProperty = persisted.property;
+    const verified = persistedProperty && Object.entries(payload)
+      .filter(([key]) => key !== 'id' && key !== 'user_id')
+      .every(([key, value]) => samePersistedValue(persistedProperty[key], value));
+    console.info('[Properties] Post-update verification:', {
+      table,
+      propertyId,
+      persisted: persistedProperty,
+      verified,
+    });
+    if (verified) saved = persistedProperty;
+  }
+  if (!saved && insertId) {
+    const confirmed = await getPropertyDetails(insertId, table);
+    saved = confirmed.property;
+  }
+  if (!saved) {
+    if (propertyId) {
+      throw new Error(`The property update was not confirmed for ${table} record ${propertyId}. The record may not belong to the signed-in account or may be blocked by RLS.`);
+    }
+    throw new Error('Supabase did not return the saved property. No success was recorded.');
+  }
   console.info(`[Properties] Supabase confirmed ${propertyId ? 'update' : 'insert'} in ${table}:`, {
     id: saved.id,
     latitude: saved.latitude,

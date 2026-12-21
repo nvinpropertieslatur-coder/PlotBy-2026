@@ -588,11 +588,11 @@ const handleSubmit = async () => {
       setSavedResult(result);
       setShowSuccessModal(true);
     } catch (error) {
-      console.error('ADD PROPERTY ERROR:', error);
+      console.error(`${editingProperty ? 'UPDATE PROPERTY' : 'ADD PROPERTY'} ERROR:`, error);
       if (isNetworkError(error)) {
         setShowNetworkModal(true);
       } else {
-        const message = error?.message || 'Failed to add property.';
+        const message = error?.message || (editingProperty ? 'Failed to update property.' : 'Failed to add property.');
         if (Platform.OS === 'web') window.alert(message);
         else Alert.alert('Error', message);
       }
