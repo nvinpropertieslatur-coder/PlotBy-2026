@@ -16,9 +16,10 @@ as $$
 with filtered as (
   select p.*
   from public.properties p
-  where coalesce(p.status, 'active') not in ('archived', 'deleted', 'inactive', 'draft')
+  where lower(coalesce(p.verification_status, '')) in ('verified', 'approved')
+    and lower(coalesce(p.status, 'active')) not in ('sold', 'sold_out', 'unavailable', 'archived', 'deleted', 'inactive', 'draft')
     and (nullif(trim(p_filters->>'query'), '') is null or concat_ws(' ', p.city, p.address, p.pincode) ilike '%' || trim(p_filters->>'query') || '%')
-    and (nullif(trim(p_filters->>'city'), '') is null or p.city ilike '%' || trim(p_filters->>'city') || '%')
+    and (nullif(trim(p_filters->>'city'), '') is null or lower(trim(coalesce(p.city, ''))) = lower(trim(p_filters->>'city')))
     and (nullif(trim(p_filters->>'locality'), '') is null or concat_ws(' ', p.city, p.address) ilike '%' || trim(p_filters->>'locality') || '%')
     and (nullif(p_filters->>'minPrice', '') is null or p.total_amount >= (p_filters->>'minPrice')::numeric)
     and (nullif(p_filters->>'maxPrice', '') is null or p.total_amount <= (p_filters->>'maxPrice')::numeric)
@@ -30,8 +31,8 @@ with filtered as (
                     where lower(f) like lower(wanted) || '%')
     ))
     and (coalesce(p_filters->>'verification', 'all') = 'all'
-      or (p_filters->>'verification' = 'verified' and lower(coalesce(p.status, '')) = 'verified')
-      or (p_filters->>'verification' = 'unverified' and lower(coalesce(p.status, '')) <> 'verified'))
+      or (p_filters->>'verification' = 'verified' and lower(coalesce(p.verification_status, '')) in ('verified', 'approved'))
+      or (p_filters->>'verification' = 'unverified' and lower(coalesce(p.verification_status, '')) not in ('verified', 'approved')))
     and (coalesce((p_filters->>'rera')::boolean, false) is false or p.maha_rera_registered is true)
     and (nullif(trim(p_filters->>'recentlyAdded'), '') is null or p.created_at >= now() - case p_filters->>'recentlyAdded' when '24h' then interval '24 hours' when '7d' then interval '7 days' when '15d' then interval '15 days' when '30d' then interval '30 days' else interval '0 seconds' end)
     and (nullif(trim(p_filters->>'propertyAddedBy'), '') is null or (p_filters->>'propertyAddedBy' = 'agent' and lower(trim(coalesce(p.contact_role, ''))) = 'agent') or (p_filters->>'propertyAddedBy' = 'builder' and lower(trim(coalesce(p.contact_role, ''))) in ('builder', 'developer')))
@@ -62,9 +63,10 @@ as $$
 select p.id, p.latitude, p.longitude, 'plot'::text as property_type, p.total_amount, p.total_area, p.city
 from public.properties p
 where p.latitude between -90 and 90 and p.longitude between -180 and 180
-  and coalesce(p.status, 'active') not in ('archived', 'deleted', 'inactive', 'draft')
+  and lower(coalesce(p.verification_status, '')) in ('verified', 'approved')
+  and lower(coalesce(p.status, 'active')) not in ('sold', 'sold_out', 'unavailable', 'archived', 'deleted', 'inactive', 'draft')
   and (nullif(trim(p_filters->>'query'), '') is null or concat_ws(' ', p.city, p.address, p.pincode) ilike '%' || trim(p_filters->>'query') || '%')
-  and (nullif(trim(p_filters->>'city'), '') is null or p.city ilike '%' || trim(p_filters->>'city') || '%')
+  and (nullif(trim(p_filters->>'city'), '') is null or lower(trim(coalesce(p.city, ''))) = lower(trim(p_filters->>'city')))
   and (nullif(trim(p_filters->>'locality'), '') is null or concat_ws(' ', p.city, p.address) ilike '%' || trim(p_filters->>'locality') || '%')
   and (nullif(p_filters->>'minPrice', '') is null or p.total_amount >= (p_filters->>'minPrice')::numeric)
   and (nullif(p_filters->>'maxPrice', '') is null or p.total_amount <= (p_filters->>'maxPrice')::numeric)
@@ -76,8 +78,8 @@ where p.latitude between -90 and 90 and p.longitude between -180 and 180
       where lower(f) like lower(wanted) || '%')
   ))
   and (coalesce(p_filters->>'verification', 'all') = 'all'
-    or (p_filters->>'verification' = 'verified' and lower(coalesce(p.status, '')) = 'verified')
-    or (p_filters->>'verification' = 'unverified' and lower(coalesce(p.status, '')) <> 'verified'))
+    or (p_filters->>'verification' = 'verified' and lower(coalesce(p.verification_status, '')) in ('verified', 'approved'))
+    or (p_filters->>'verification' = 'unverified' and lower(coalesce(p.verification_status, '')) not in ('verified', 'approved')))
   and (coalesce((p_filters->>'rera')::boolean, false) is false or p.maha_rera_registered is true)
   and (nullif(trim(p_filters->>'recentlyAdded'), '') is null or p.created_at >= now() - case p_filters->>'recentlyAdded' when '24h' then interval '24 hours' when '7d' then interval '7 days' when '15d' then interval '15 days' when '30d' then interval '30 days' else interval '0 seconds' end)
   and (nullif(trim(p_filters->>'propertyAddedBy'), '') is null or (p_filters->>'propertyAddedBy' = 'agent' and lower(trim(coalesce(p.contact_role, ''))) = 'agent') or (p_filters->>'propertyAddedBy' = 'builder' and lower(trim(coalesce(p.contact_role, ''))) in ('builder', 'developer')))
@@ -116,9 +118,10 @@ with base as (
 ), filtered as (
   select b.*
   from base b
-  where coalesce(b.verification_status, 'active') not in ('archived', 'deleted', 'inactive', 'draft')
+  where lower(coalesce(b.verification_status, '')) in ('verified', 'approved')
+    and lower(coalesce(b.listing_status, '')) = 'active'
     and (nullif(trim(p_filters->>'query'), '') is null or concat_ws(' ', b.title, b.address, b.city, b.pincode) ilike '%' || trim(p_filters->>'query') || '%')
-    and (nullif(trim(p_filters->>'city'), '') is null or b.city ilike trim(p_filters->>'city'))
+    and (nullif(trim(p_filters->>'city'), '') is null or lower(trim(coalesce(b.city, ''))) = lower(trim(p_filters->>'city')))
     and (nullif(trim(p_filters->>'state'), '') is null or b.agriculture_details->>'state' ilike '%' || trim(p_filters->>'state') || '%')
     and (nullif(trim(p_filters->>'town'), '') is null or b.agriculture_details->>'town' ilike '%' || trim(p_filters->>'town') || '%')
     and (nullif(p_filters->'area'->>'min', '') is null or b.area_sqft >= (p_filters->'area'->>'min')::numeric * 43560)
@@ -166,9 +169,10 @@ from (select source.*, (to_jsonb(source)->>'rate_per_sqft')::numeric as rate_per
              to_jsonb(source)->>'discount' as discount
       from public.agricultural_properties source) a
 where a.latitude between -90 and 90 and a.longitude between -180 and 180
-  and coalesce(a.verification_status, 'active') not in ('archived', 'deleted', 'inactive', 'draft')
+  and lower(coalesce(a.verification_status, '')) in ('verified', 'approved')
+  and lower(coalesce(a.listing_status, '')) = 'active'
   and (nullif(trim(p_filters->>'query'), '') is null or concat_ws(' ', a.title, a.address, a.city, a.pincode) ilike '%' || trim(p_filters->>'query') || '%')
-  and (nullif(trim(p_filters->>'city'), '') is null or a.city ilike trim(p_filters->>'city'))
+  and (nullif(trim(p_filters->>'city'), '') is null or lower(trim(coalesce(a.city, ''))) = lower(trim(p_filters->>'city')))
   and (nullif(trim(p_filters->>'state'), '') is null or a.agriculture_details->>'state' ilike '%' || trim(p_filters->>'state') || '%')
   and (nullif(trim(p_filters->>'town'), '') is null or a.agriculture_details->>'town' ilike '%' || trim(p_filters->>'town') || '%')
   and (nullif(p_filters->'total'->>'min', '') is null or a.total_amount >= (p_filters->'total'->>'min')::numeric)

@@ -21,6 +21,26 @@ const isAgricultureProperty = property => {
 };
 const titleFor = property => property.title || property.property_title || property.property_name || 'Property';
 
+export const isVerifiedAvailablePlot = property => {
+  const verification = String(
+    property.verification_status || property.verificationStatus || ''
+  ).trim().toLowerCase();
+  const listingStatus = String(property.status || '').trim().toLowerCase();
+
+  return (
+    (verification === 'verified' || verification === 'approved') &&
+    ![
+      'sold',
+      'sold_out',
+      'unavailable',
+      'archived',
+      'deleted',
+      'inactive',
+      'draft',
+    ].includes(listingStatus)
+  );
+};
+
 export function filterAndSortProperties(properties, filters) {
   const searchTerm = filters.query.trim().toLowerCase();
   const minPrice = numberOrNull(filters.minPrice);
@@ -29,6 +49,7 @@ export function filterAndSortProperties(properties, filters) {
   const maximumArea = numberOrNull(filters.maxArea);
   return properties.filter(property => {
     const agriculture = isAgricultureProperty(property);
+    if (!agriculture && !isVerifiedAvailablePlot(property)) return false;
     const price = priceOf(property);
     const area = areaInSquareFeet(property);
     if (filters.propertyType === 'agriculture' && !agriculture) return false;

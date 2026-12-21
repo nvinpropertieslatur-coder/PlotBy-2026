@@ -60,6 +60,26 @@ const toggle = (list, value) =>
 const numberOrNull = value =>
   value.trim() === '' ? null : Number(value);
 
+const isVerifiedAvailablePlot = plot => {
+  const verification = String(
+    plot.verificationStatus || plot.verification_status || ''
+  ).trim().toLowerCase();
+  const listingStatus = String(plot.status || '').trim().toLowerCase();
+
+  return (
+    (verification === 'verified' || verification === 'approved') &&
+    ![
+      'sold',
+      'sold_out',
+      'unavailable',
+      'archived',
+      'deleted',
+      'inactive',
+      'draft',
+    ].includes(listingStatus)
+  );
+};
+
 const candidateMatches = (plot, filters) => {
   const price = plot.finalAmount ?? plot.areaSqft * plot.ratePerSqft;
 
@@ -75,6 +95,7 @@ const candidateMatches = (plot, filters) => {
   const role = String(plot.contact_role || '').trim().toLowerCase();
 
   return (
+    isVerifiedAvailablePlot(plot) &&
     (minPrice == null || price >= minPrice) &&
     (maxPrice == null || price <= maxPrice) &&
     (minArea == null || plot.areaSqft >= minArea) &&

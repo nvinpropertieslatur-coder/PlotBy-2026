@@ -16,6 +16,7 @@ import LocationMapPreview from "../../components/LocationMapPreview";
 import styles from "./addpropertyStyle";
 
 import maharashtraCities from "../../data/maharashtra_cities_pincodes.json";
+import { MAHARASHTRA_CITIES } from "../../browse/features/location/cities";
 
 export default function LocationDetailsStep({
   data,
@@ -63,12 +64,29 @@ export default function LocationDetailsStep({
   // =========================================================
 
   const handleCitySelect = (city) => {
+    const cityCoordinates = MAHARASHTRA_CITIES.find(
+      item => item.name.toLowerCase() === String(city.city).trim().toLowerCase()
+    );
+    const selectedLocation = cityCoordinates
+      ? {
+          latitude: cityCoordinates.latitude,
+          longitude: cityCoordinates.longitude,
+          address: `${cityCoordinates.name}, ${cityCoordinates.state}`,
+          city: cityCoordinates.name,
+          pincode: city.primaryPincode ? String(city.primaryPincode) : data.pincode || "",
+          isConfirmed: false,
+        }
+      : data.selectedLocation;
     onChange({
       ...data,
       city: city.city,
       pincode: city.primaryPincode
         ? String(city.primaryPincode)
         : data.pincode || "",
+      selectedLocation,
+      latitude: cityCoordinates ? cityCoordinates.latitude : data.latitude,
+      longitude: cityCoordinates ? cityCoordinates.longitude : data.longitude,
+      isConfirmed: false,
     });
 
     setShowCities(false);

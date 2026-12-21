@@ -35,6 +35,7 @@ with base as (
   select b.*
   from base b
   where lower(coalesce(b.listing_status, '')) = 'active'
+    and lower(coalesce(b.verification_status, '')) in ('verified', 'approved')
     and (nullif(trim(p_filters->>'query'), '') is null or concat_ws(' ', b.title, b.address, b.city, b.pincode) ilike '%' || trim(p_filters->>'query') || '%')
     and (nullif(trim(p_filters->>'city'), '') is null or b.city ilike trim(p_filters->>'city'))
     and (nullif(trim(p_filters->>'state'), '') is null or b.agriculture_details->>'state' ilike '%' || trim(p_filters->>'state') || '%')
@@ -86,6 +87,7 @@ from (select source.*, (to_jsonb(source)->>'rate_per_sqft')::numeric as rate_per
       from public.agricultural_properties source) a
 where a.latitude between -90 and 90 and a.longitude between -180 and 180
   and lower(coalesce(a.listing_status, '')) = 'active'
+  and lower(coalesce(a.verification_status, '')) in ('verified', 'approved')
   and (nullif(trim(p_filters->>'query'), '') is null or concat_ws(' ', a.title, a.address, a.city, a.pincode) ilike '%' || trim(p_filters->>'query') || '%')
   and (nullif(trim(p_filters->>'city'), '') is null or a.city ilike trim(p_filters->>'city'))
   and (nullif(trim(p_filters->>'state'), '') is null or a.agriculture_details->>'state' ilike '%' || trim(p_filters->>'state') || '%')

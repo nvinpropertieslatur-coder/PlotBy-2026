@@ -6,6 +6,7 @@ import {
   getPropertiesPage,
   getPropertyMarkers,
   normalizePropertyRecord,
+  isPubliclyEligibleProperty,
   SERVER_PAGINATION_RPC_ENABLED,
 } from '../../../../services/propertyService';
 import { subscribeToPropertyChanges } from '../../../../services/propertyRealtimeService';
@@ -105,7 +106,7 @@ export function useCityPlots(cityId, options = {}) {
       const normalized = normalizePropertyRecord(row, table);
       const listingStatus = String((table === 'agricultural_properties' ? normalized.listing_status : normalized.status) || '').toLowerCase();
       const inactiveAgriculture = table === 'agricultural_properties' && listingStatus !== 'active';
-      if (inactiveAgriculture || ['archived', 'sold', 'sold_out', 'deleted', 'inactive', 'draft'].includes(listingStatus)) {
+      if (inactiveAgriculture || !isPubliclyEligibleProperty(normalized, table)) {
         const category = table === 'properties' ? 'plots' : 'agriculture';
         setResults(current => table === 'properties'
           ? { ...current, plots: current.plots.filter(item => String(item.id) !== id) }

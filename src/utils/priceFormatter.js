@@ -108,6 +108,27 @@ export function formatCompactIndianCurrency(value, fallback = 'Price unavailable
   return `${sign}${parts.join(' ') || '0'}`;
 }
 
+const hasNumericValue = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+
+export function formatEnquiryBudgetRange(min, max) {
+  const minimum = hasNumericValue(min) ? formatCompactIndianCurrency(min) : null;
+  const maximum = hasNumericValue(max) ? formatCompactIndianCurrency(max) : null;
+  if (minimum && maximum) return `${minimum} – ${maximum}`;
+  return minimum || maximum || 'Any budget';
+}
+
+export function formatEnquiryAreaRange(min, max, unit) {
+  const minimum = hasNumericValue(min) ? Number(min).toLocaleString('en-IN') : null;
+  const maximum = hasNumericValue(max) ? Number(max).toLocaleString('en-IN') : null;
+  const normalizedUnit = String(unit || '').trim().toLowerCase().replace(/[.\s]/g, '');
+  const displayUnit = normalizedUnit.includes('acre') ? 'acre'
+    : normalizedUnit.includes('guntha') || normalizedUnit.includes('gunta') ? 'guntha'
+      : 'sqft';
+  if (minimum && maximum) return `${minimum}–${maximum} ${displayUnit}`;
+  if (minimum || maximum) return `${minimum || maximum} ${displayUnit}`;
+  return 'Any area';
+}
+
 /**
  * Format rate per square foot separately from total property price.
  *

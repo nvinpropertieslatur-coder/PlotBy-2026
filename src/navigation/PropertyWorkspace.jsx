@@ -14,6 +14,7 @@ export default function PropertyWorkspace({ navigation }) {
       onProfilePress={() => navigation.navigate('Profile')}
       onEditProfile={() => navigation.navigate('EditProfile')}
       onSubscription={() => navigation.navigate('Subscription')}
+      onEnquiries={() => navigation.navigate('MyEnquiries')}
 
       onAddProperty={(propertyType) =>
         navigation.navigate('AddProperty', { propertyType })

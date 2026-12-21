@@ -56,6 +56,7 @@ const MyPropertiesScreen = ({
   onProfilePress,
   onEditProfile,
   onSubscription,
+  onEnquiries,
   onSettings,
   onLogout,
 }) => {
@@ -554,6 +555,24 @@ const MyPropertiesScreen = ({
               onPress={() => {
                 setMenuOpen(false);
                 onSubscription?.();
+              }}
+            />
+
+            <MenuOption
+              icon="?"
+              title="My Enquiries"
+              onPress={() => {
+                setMenuOpen(false);
+                onEnquiries?.();
+              }}
+            />
+
+            <MenuOption
+              icon="?"
+              title="Help & Support"
+              onPress={() => {
+                setMenuOpen(false);
+                onHelp?.();
               }}
             />
 

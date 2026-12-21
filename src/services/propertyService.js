@@ -13,6 +13,14 @@ const ownerColumnFor = table => table === AGRICULTURE_TABLE ? 'created_by' : pro
 const getListingStatus = (property, table = property?.source_table) => String(
   (table === AGRICULTURE_TABLE ? property?.listing_status : property?.status) || '',
 ).trim().toLowerCase();
+export const isPubliclyEligibleProperty = (property, table = property?.source_table) => {
+  const verification = String(property?.verification_status || '').trim().toLowerCase();
+  const listingStatus = getListingStatus(property, table);
+  const verified = verification === 'verified' || verification === 'approved';
+  const unavailable = ['sold', 'sold_out', 'unavailable', 'archived', 'deleted', 'inactive', 'draft'].includes(listingStatus);
+  if (table === AGRICULTURE_TABLE) return verified && listingStatus === 'active';
+  return verified && !unavailable && property?.archived !== true && property?.is_archived !== true;
+};
 const MAX_READ_RETRIES = 2;
 const RETRY_DELAY_MS = 500;
 const isNetworkError = error => /fetch failed|network request failed|unknownhost|unable to resolve host|enotfound|timed out|timeout|failed to fetch/i.test(String(error?.message || error));
@@ -119,11 +127,7 @@ export async function getProperties() {
     console.error('[Properties] Agriculture listings are unavailable; regular listings will still be shown:', agricultureResult.reason?.message || agricultureResult.reason);
   }
   console.info(`[Properties] Combined shared results: ${regular.length} regular, ${agriculture.length} agriculture.`);
-  return [...regular, ...agriculture].filter(row => {
-    const listingStatus = getListingStatus(row);
-    if (row.source_table === AGRICULTURE_TABLE) return listingStatus === 'active';
-    return row.archived !== true && row.is_archived !== true && !['archived', 'sold', 'sold_out', 'deleted', 'inactive', 'draft'].includes(listingStatus);
-  });
+  return [...regular, ...agriculture].filter(row => isPubliclyEligibleProperty(row, row.source_table));
 }
 
 function normalizeRpcPage(data) {

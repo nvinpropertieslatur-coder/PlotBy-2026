@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 import {
   ActivityIndicator,
@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from "@expo/vector-icons";
 import * as Location from "expo-location";
 import { WebView } from "react-native-webview";
+import { MAHARASHTRA_CITIES } from "../browse/features/location/cities";
 
 // --------------------------------------------------
 // DEFAULT LOCATION
@@ -97,7 +98,7 @@ const createMapHtml = (location, hasSelection) => `
 
     const map = L.map("map").setView(
       [${location.latitude}, ${location.longitude}],
-      14
+      ${location.zoom || 14}
     );
 
     // --------------------------------------------------
@@ -197,9 +198,43 @@ export default function SelectLocationOnMap({
   const [searchText, setSearchText] = useState("");
   const [searchingAddress, setSearchingAddress] = useState(false);
   const [searchMessage, setSearchMessage] = useState("");
+  const [searchSuggestions, setSearchSuggestions] = useState([]);
 
   const [mapKey, setMapKey] = useState(0);
   const [hasDraftSelection, setHasDraftSelection] = useState(!!selectedLocation);
+  const suggestions = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    if (!query) return [];
+    return MAHARASHTRA_CITIES.filter(city =>
+      `${city.name} ${city.district} ${city.state}`.toLowerCase().includes(query)
+    ).slice(0, 5);
+  }, [searchText]);
+
+  useEffect(() => {
+    const query = searchText.trim();
+    if (query.length < 3) {
+      const clearTimer = setTimeout(() => setSearchSuggestions([]), 0);
+      return () => clearTimeout(clearTimer);
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const contextCity = draftLocation.city || selectedLocation?.city || "";
+        const results = await Location.geocodeAsync(`${query}${contextCity ? `, ${contextCity}` : ", Maharashtra, India"}`);
+        if (!active) return;
+        setSearchSuggestions(results.slice(0, 5).map((result, index) => ({
+          id: `${result.latitude}:${result.longitude}:${index}`,
+          latitude: result.latitude,
+          longitude: result.longitude,
+          label: [result.name, result.street, result.streetNumber].filter(Boolean).join(", ") || query,
+          subtitle: [result.city || contextCity, result.region, result.postalCode].filter(Boolean).join(", ") || "Location result",
+        })));
+      } catch {
+        if (active) setSearchSuggestions([]);
+      }
+    }, 450);
+    return () => { active = false; clearTimeout(timer); };
+  }, [draftLocation.city, searchText, selectedLocation?.city]);
 
   useEffect(() => {
     if (isOpen) {
@@ -250,6 +285,23 @@ export default function SelectLocationOnMap({
     setSearchingAddress(true);
     setSearchMessage("");
     try {
+      const normalizedSearch = address.toLowerCase();
+      const knownCity = MAHARASHTRA_CITIES.find(city =>
+        `${city.name} ${city.district}`.toLowerCase().includes(normalizedSearch) ||
+        normalizedSearch.includes(city.name.toLowerCase())
+      );
+      if (knownCity) {
+        setDraftLocation({
+          latitude: knownCity.latitude,
+          longitude: knownCity.longitude,
+          address: `${knownCity.name}, ${knownCity.state}`,
+          city: knownCity.name,
+          pincode: draftLocation.pincode || "",
+        });
+        setHasDraftSelection(true);
+        setMapKey(value => value + 1);
+        return;
+      }
       if (Platform.OS === "android") {
         const permission = await Location.requestForegroundPermissionsAsync();
         if (permission.status !== "granted") {
@@ -264,7 +316,7 @@ export default function SelectLocationOnMap({
         setSearchMessage("No matching location found. Try adding the town or city.");
         return;
       }
-      setDraftLocation({ latitude: result.latitude, longitude: result.longitude, address });
+      setDraftLocation({ latitude: result.latitude, longitude: result.longitude, address, city: "", pincode: "" });
       setHasDraftSelection(true);
       setMapKey((value) => value + 1);
     } catch {
@@ -272,6 +324,35 @@ export default function SelectLocationOnMap({
     } finally {
       setSearchingAddress(false);
     }
+  };
+
+  const selectSuggestion = (city) => {
+    setDraftLocation({
+      latitude: city.latitude,
+      longitude: city.longitude,
+      address: `${city.name}, ${city.state}`,
+      city: city.name,
+      pincode: draftLocation.pincode || "",
+    });
+    setSearchText(city.name);
+    setSearchMessage("");
+    setHasDraftSelection(true);
+    setMapKey(value => value + 1);
+  };
+
+  const selectSearchSuggestion = (result) => {
+    setDraftLocation(current => ({
+      ...current,
+      latitude: result.latitude,
+      longitude: result.longitude,
+      address: result.label,
+      zoom: 17,
+    }));
+    setSearchText(result.label);
+    setSearchSuggestions([]);
+    setSearchMessage("");
+    setHasDraftSelection(true);
+    setMapKey(value => value + 1);
   };
 
   // --------------------------------------------------
@@ -527,6 +608,18 @@ export default function SelectLocationOnMap({
               {searchingAddress ? <ActivityIndicator size="small" color="#000" /> : <Ionicons name="search" size={20} color="#000" />}
             </Pressable>
           </View>
+          {!!suggestions.length && <View style={styles.suggestions}>
+            {suggestions.map(city => <Pressable key={city.id} onPress={() => selectSuggestion(city)} style={styles.suggestion} accessibilityRole="button">
+              <Text style={styles.suggestionTitle}>{city.name}</Text>
+              <Text style={styles.suggestionSubtitle}>{city.district}, {city.state}</Text>
+            </Pressable>)}
+          </View>}
+          {!!searchSuggestions.length && <View style={styles.suggestions}>
+            {searchSuggestions.map(result => <Pressable key={result.id} onPress={() => selectSearchSuggestion(result)} style={styles.suggestion} accessibilityRole="button">
+              <Text style={styles.suggestionTitle}>{result.label}</Text>
+              <Text style={styles.suggestionSubtitle}>{result.subtitle}</Text>
+            </Pressable>)}
+          </View>}
           {!!searchMessage && <Text style={styles.searchMessage}>{searchMessage}</Text>}
 
           {/* ----------------------------------------
@@ -685,6 +778,37 @@ const styles = StyleSheet.create({
     marginHorizontal: 18,
     marginBottom: 8,
     fontSize: 12,
+  },
+
+  suggestions: {
+    marginHorizontal: 16,
+    marginTop: -4,
+    marginBottom: 8,
+    borderRadius: 12,
+    backgroundColor: "#171a18",
+    borderColor: "#3b453d",
+    borderWidth: 1,
+    overflow: "hidden",
+    zIndex: 3,
+  },
+
+  suggestion: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomColor: "#2b332e",
+    borderBottomWidth: 1,
+  },
+
+  suggestionTitle: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  suggestionSubtitle: {
+    color: "#9aa49d",
+    fontSize: 12,
+    marginTop: 2,
   },
 
   map: {
