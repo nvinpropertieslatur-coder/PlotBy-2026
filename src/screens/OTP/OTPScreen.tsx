@@ -11,8 +11,8 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Alert,
 } from 'react-native';
+import { Alert } from '../../components/modals/themedAlert';
 
 import { LinearGradient } from 'expo-linear-gradient';
 

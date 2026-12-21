@@ -23,7 +23,7 @@ export default function MapValidationModal({
       <View style={styles.card}>
         {/* Warning Icon Badge */}
         <View style={styles.iconCircle}>
-          <Ionicons name="map" size={32} color="#8CFF32" />
+          <Ionicons name="map" size={32} color="#7CFF00" />
         </View>
 
         {/* Title */}
@@ -72,11 +72,11 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#161916',
-    borderRadius: 22,
+    backgroundColor: '#121212',
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#293229',
-    padding: 24,
+    padding: 20,
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -117,9 +117,9 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     width: '100%',
-    backgroundColor: '#8CFF32',
+    backgroundColor: '#7CFF00',
     paddingVertical: 13,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#202520',
     paddingVertical: 12,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

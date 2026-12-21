@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '../components/modals/themedAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getPropertyDetails, deleteProperty, normalizePropertyRecord } from '../services/propertyService';
@@ -42,6 +43,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         latitude: incomingPlot.latitude,
         longitude: incomingPlot.longitude,
         facing: incomingPlot.facing || incomingPlot.primaryFacing,
+        facing_details: incomingPlot.facing_details || incomingPlot.facingDetails,
+        road_details: incomingPlot.road_details || incomingPlot.roadDetails,
+        fir_extension: incomingPlot.fir_extension || incomingPlot.firExtension,
         agent_full_name: incomingPlot.contactName || incomingPlot.agent_full_name,
         agent_contact_number: incomingPlot.contactNumber || incomingPlot.agent_contact_number,
         description: incomingPlot.description,
@@ -145,8 +149,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
       const saved = await toggleFavouriteProperty(item);
       setBookmarked(saved);
     } catch (error) {
-      if (Platform.OS === 'web') window.alert(error.message);
-      else Alert.alert('Unable to update saved properties', error.message);
+      Alert.alert('Unable to update saved properties', error.message);
     }
   };
 
@@ -162,18 +165,12 @@ export default function PropertyDetailsScreen({ route, navigation }) {
       setDeleting(true);
       await deleteProperty(route.params.propertyId, record?.source_table || route.params?.sourceTable);
       setShowDeleteModal(false);
-      if (Platform.OS === 'web') {
-        window.alert('Property deleted successfully.');
-        navigation.goBack();
-      } else {
-        Alert.alert('Property deleted', 'The property was deleted successfully.', [
-          { text: 'OK', onPress: () => navigation.goBack() }
-        ]);
-      }
+      Alert.alert('Property deleted', 'The property was deleted successfully.', [
+        { text: 'OK', onPress: () => navigation.goBack() }
+      ]);
     } catch (error) {
       setShowDeleteModal(false);
-      if (Platform.OS === 'web') window.alert(error.message);
-      else Alert.alert('Unable to delete', error.message);
+      Alert.alert('Unable to delete', error.message);
     } finally {
       setDeleting(false);
     }
@@ -216,6 +213,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <Detail label={isAgriculture ? `Rate per ${record.area_unit || 'acre'}` : 'Rate per sq.ft.'} value={isAgriculture ? formatDisplayedPrice(record.rate_per_unit) : formatRatePerSqft(record.rate_per_sqft)} />
               {isAgriculture && <Detail label="Discount" value={record.discount_percent == null ? null : `${record.discount_percent}%`} />}
               <Detail label="Facing" value={facing} />
+              {!isAgriculture && <Detail label="Facing details" value={record.facing_details} />}
+              {!isAgriculture && <Detail label="Road details" value={record.road_details} />}
+              {!isAgriculture && <Detail label="FIR Extension" value={record.fir_extension} />}
             </Section>
             {isAgriculture && (
               <Section title="Agricultural land details">
@@ -247,8 +247,6 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <Detail label="Address" value={record.address} />
               <Detail label="City" value={record.city} />
               <Detail label="Pincode" value={record.pincode} />
-              <Detail label="Latitude" value={record.latitude} />
-              <Detail label="Longitude" value={record.longitude} />
             </Section>
             <Section title="Additional information">
               <Detail label="RERA registered" value={record.maha_rera_registered == null ? null : record.maha_rera_registered ? 'Yes' : 'No'} />

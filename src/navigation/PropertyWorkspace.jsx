@@ -1,10 +1,32 @@
 
-import { Alert } from 'react-native';
+import { Alert } from '../components/modals/themedAlert';
 import MyPropertiesScreen from '../screens/property/MyPropertiesScreen';
 import { supabase } from '../lib/supabase';
 
 /** The sole My Properties screen is the Profile tab, retaining its original menu. */
 export default function PropertyWorkspace({ navigation }) {
+  const handleLogout = async () => {
+    const {
+      data: { session },
+      error: sessionError,
+    } = await supabase.auth.getSession();
+
+    if (sessionError) {
+      Alert.alert('Sign out failed', sessionError.message);
+      return;
+    }
+
+    if (!session) {
+      navigation.navigate('SignIn');
+      return;
+    }
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) Alert.alert('Sign out failed', error.message);
+    else navigation.navigate('SignIn');
+  };
+
   return (
     <MyPropertiesScreen
       profileImage={undefined}
@@ -47,30 +69,10 @@ export default function PropertyWorkspace({ navigation }) {
       onSettings={() => navigation.navigate('Settings')}
       onHelp={() => navigation.navigate('Help')}
 
-      onLogout={async () => {
-        const {
-          data: { session },
-          error: sessionError,
-        } = await supabase.auth.getSession();
-
-        if (sessionError) {
-          Alert.alert('Sign out failed', sessionError.message);
-          return;
-        }
-
-        if (!session) {
-          navigation.navigate('SignIn');
-          return;
-        }
-
-        const { error } = await supabase.auth.signOut();
-
-        if (error) {
-          Alert.alert('Sign out failed', error.message);
-        } else {
-          navigation.navigate('SignIn');
-        }
-      }}
+      onLogout={() => Alert.alert('Sign out?', 'Are you sure you want to sign out of PlotBy?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Sign out', style: 'destructive', onPress: handleLogout },
+      ])}
     />
   );
 }

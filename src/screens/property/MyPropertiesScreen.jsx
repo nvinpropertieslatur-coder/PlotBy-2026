@@ -58,6 +58,7 @@ const MyPropertiesScreen = ({
   onSubscription,
   onEnquiries,
   onSettings,
+  onHelp,
   onLogout,
 }) => {
   const [properties, setProperties] = useState([]);
@@ -694,11 +695,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     width: '80%',
     maxWidth: 360,
-    borderRadius: 22,
+    borderRadius: 18,
     paddingVertical: 6,
-    backgroundColor: '#171917',
-    borderWidth: 1.5,
-    borderColor: 'rgba(124, 255, 61, 0.24)',
+    backgroundColor: '#121212',
+    borderWidth: 1,
+    borderColor: 'rgba(124, 255, 0, 0.24)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.45,
@@ -731,7 +732,7 @@ const styles = StyleSheet.create({
   },
 
   menuOptionIconText: {
-    color: '#7CFF3D',
+    color: '#7CFF00',
     fontSize: 18,
     fontWeight: '700',
   },
@@ -877,8 +878,10 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     maxHeight: '90%',
     padding: 16,
-    borderRadius: 24,
-    backgroundColor: colorsV1.backgroundSecondary,
+    borderRadius: 18,
+    backgroundColor: '#121212',
+    borderWidth: 1,
+    borderColor: '#303830',
   },
 
   typePickerTitle: {

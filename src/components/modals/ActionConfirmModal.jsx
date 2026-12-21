@@ -34,7 +34,7 @@ export default function ActionConfirmModal({
             <Ionicons
               name="trash-outline"
               size={13}
-              color={danger ? '#FF6B6B' : '#F59E0B'}
+              color={danger ? '#FF6B6B' : '#F5C451'}
             />
             <Text
               style={[
@@ -94,11 +94,11 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 370,
-    backgroundColor: '#161916',
-    borderRadius: 22,
+    backgroundColor: '#121212',
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#293229',
-    padding: 24,
+    padding: 20,
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 107, 107, 0.12)',
     borderWidth: 1,
     borderColor: 'rgba(255, 107, 107, 0.3)',
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
     color: '#FF6B6B',
   },
   warningText: {
-    color: '#F59E0B',
+    color: '#F5C451',
   },
   title: {
     fontSize: 20,
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#FF4D4D',
     paddingVertical: 13,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -165,9 +165,9 @@ const styles = StyleSheet.create({
   },
   confirmButton: {
     width: '100%',
-    backgroundColor: '#8CFF32',
+    backgroundColor: '#7CFF00',
     paddingVertical: 13,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#202520',
     paddingVertical: 12,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

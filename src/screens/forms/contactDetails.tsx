@@ -99,6 +99,7 @@ export default function ContactDetailsStep({
           );
         })}
       </View>
+
     </ScrollView>
   );
 }

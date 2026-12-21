@@ -94,7 +94,7 @@ export default function ProfileCompletionPrompt({ navigationRef }: { navigationR
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.icon}>
-            <Ionicons name="person-outline" size={25} color="#7CFF36" />
+            <Ionicons name="person-outline" size={25} color="#7CFF00" />
           </View>
           <Text style={styles.title}>Complete your profile</Text>
           <Text style={styles.message}>
@@ -137,10 +137,10 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 380,
     padding: 24,
-    borderRadius: 24,
-    backgroundColor: '#111A15',
+    borderRadius: 18,
+    backgroundColor: '#121212',
     borderWidth: 1,
-    borderColor: 'rgba(124, 255, 54, 0.3)',
+    borderColor: 'rgba(124, 255, 0, 0.28)',
     alignItems: 'center',
   },
   icon: {
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     borderRadius: 27,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(124, 255, 54, 0.12)',
+    backgroundColor: 'rgba(124, 255, 0, 0.12)',
     marginBottom: 16,
   },
   title: {
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 18,
     borderRadius: 14,
-    backgroundColor: '#7CFF36',
+    backgroundColor: '#7CFF00',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

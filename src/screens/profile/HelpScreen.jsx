@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Alert, LayoutAnimation, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LayoutAnimation, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '../../components/modals/themedAlert';
 import { ChevronDown, Headset, Mail, Phone } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppText } from '../../browse/components/ui';

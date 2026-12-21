@@ -1,4 +1,5 @@
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '../../components/modals/themedAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowRight, Building2, CheckCircle2, Compass, FileText, Globe2, MapPin,

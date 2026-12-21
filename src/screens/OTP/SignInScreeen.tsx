@@ -12,12 +12,12 @@ import {
   Dimensions,
   StatusBar,
   Image,
-  Alert,
   ActivityIndicator,
   ScrollView,
   Keyboard,
   KeyboardAvoidingView,
 } from 'react-native';
+import { Alert } from '../../components/modals/themedAlert';
 import Svg, { Path } from 'react-native-svg';
 
 import { sendWhatsAppOtp } from '../../services/whatsappAuthService';
@@ -939,13 +939,13 @@ const styles = StyleSheet.create({
   },
 
   countryModal: {
-    backgroundColor: '#0d0e0e',
+    backgroundColor: '#121212',
 
     maxHeight: '72%',
 
-    borderTopLeftRadius: 28,
+    borderTopLeftRadius: 18,
 
-    borderTopRightRadius: 28,
+    borderTopRightRadius: 18,
 
     paddingBottom: 20,
   },
@@ -963,7 +963,7 @@ const styles = StyleSheet.create({
 
     borderBottomWidth: 1,
 
-    borderBottomColor: '#24e412',
+    borderBottomColor: '#303830',
   },
 
   modalTitle: {

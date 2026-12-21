@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useState } from "react";
 
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -12,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { Alert } from './modals/themedAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Ionicons } from "@expo/vector-icons";
@@ -842,7 +842,9 @@ const styles = StyleSheet.create({
 
   footer: {
     padding: 16,
-    backgroundColor: "#111",
+    backgroundColor: "#121212",
+    borderTopWidth: 1,
+    borderTopColor: "#303030",
   },
 
   footerTitle: {
@@ -862,7 +864,7 @@ const styles = StyleSheet.create({
 
     backgroundColor: "#8CFF32",
 
-    borderRadius: 10,
+    borderRadius: 14,
 
     padding: 14,
 
@@ -886,7 +888,7 @@ const styles = StyleSheet.create({
 
     borderColor: "#292929",
 
-    backgroundColor: "#111",
+    backgroundColor: "#121212",
 
     alignItems: "center",
 

@@ -50,18 +50,18 @@ export default function SelectLocationOnMap({ selectedLocation, onConfirm, butto
   return <>
     <Pressable style={buttonStyle} onPress={() => { setDraft(selectedLocation ?? null); setCenter(selectedLocation ?? defaultCenter); setSearchText(selectedLocation?.address || ''); setMessage(''); setVisible(true); }}><Text style={buttonTextStyle}>{selectedLocation ? 'Change Location' : 'Select location on map'}</Text></Pressable>
     {showPreview && <Text style={{ color: '#A7B0A5' }}>{selectedLocation ? `${selectedLocation.latitude.toFixed(6)}, ${selectedLocation.longitude.toFixed(6)}` : 'Choose a location to see a map preview'}</Text>}
-    <Modal visible={visible} onRequestClose={() => setVisible(false)} animationType="slide">
-      <View style={{ flex: 1, backgroundColor: '#101310' }}>
-        <View style={{ padding: 16, flexDirection: 'row', gap: 20 }}><Pressable onPress={() => setVisible(false)}><Text style={{ color: '#C9FF32' }}>Back</Text></Pressable><Text style={{ color: '#F7F9F5' }}>Select property location</Text><Pressable onPress={locate}><Text style={{ color: '#C9FF32' }}>Use current location</Text></Pressable></View>
-        <View style={{ marginHorizontal: 16, marginBottom: 10, minHeight: 50, flexDirection: 'row', alignItems: 'center', backgroundColor: '#171a18', borderColor: '#3b453d', borderWidth: 1, borderRadius: 14 }}>
+    <Modal visible={visible} transparent onRequestClose={() => setVisible(false)} animationType="slide">
+      <View style={{ flex: 1, backgroundColor: '#000000' }}>
+        <View style={{ padding: 16, flexDirection: 'row', gap: 20, alignItems: 'center', backgroundColor: '#121212', borderBottomWidth: 1, borderBottomColor: '#303030' }}><Pressable onPress={() => setVisible(false)}><Text style={{ color: '#7CFF00' }}>Back</Text></Pressable><Text style={{ flex: 1, color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Select property location</Text><Pressable onPress={locate}><Text style={{ color: '#7CFF00' }}>Use current location</Text></Pressable></View>
+        <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 10, minHeight: 50, flexDirection: 'row', alignItems: 'center', backgroundColor: '#121212', borderColor: '#303830', borderWidth: 1, borderRadius: 14 }}>
           <TextInput value={searchText} onChangeText={setSearchText} placeholder="Search address, town, or landmark" placeholderTextColor="#888" returnKeyType="search" onSubmitEditing={searchAddress} style={{ flex: 1, minHeight: 48, color: '#fff', paddingHorizontal: 14 }} accessibilityLabel="Search for a land address" />
-          <Pressable onPress={searchAddress} disabled={searching} accessibilityRole="button" style={{ width: 44, height: 42, marginRight: 4, borderRadius: 12, backgroundColor: '#C9FF32', alignItems: 'center', justifyContent: 'center' }}>{searching ? <ActivityIndicator color="#000" /> : <Text style={{ color: '#000', fontWeight: '700' }}>Search</Text>}</Pressable>
+          <Pressable onPress={searchAddress} disabled={searching} accessibilityRole="button" style={{ width: 44, height: 42, marginRight: 4, borderRadius: 12, backgroundColor: '#7CFF00', alignItems: 'center', justifyContent: 'center' }}>{searching ? <ActivityIndicator color="#000" /> : <Text style={{ color: '#000', fontWeight: '700' }}>Search</Text>}</Pressable>
         </View>
         {!!message && <Text style={{ color: '#FFB84D', marginHorizontal: 18, marginBottom: 8, fontSize: 12 }}>{message}</Text>}
         <View style={{ flex: 1 }}>
           {tileProvider ? <LeafletMap {...center} zoom={15} markers={markers} selectedId="location" tileUrl={tileProvider.urlTemplate} attribution={tileProvider.attribution} onPick={(latitude, longitude) => { setDraft({ latitude, longitude }); setMessage(''); }} /> : <Text style={{ color: '#FF6666', padding: 20 }}>{tileProviderSetupMessage}</Text>}
         </View>
-        <View style={{ padding: 20, gap: 12 }}><Text style={{ color: '#F7F9F5' }}>{draft ? `${draft.latitude.toFixed(6)}, ${draft.longitude.toFixed(6)}` : 'Click the map to choose a location.'}</Text><Pressable onPress={confirm} style={{ padding: 16, backgroundColor: '#C9FF32', borderRadius: 12 }}><Text>Confirm location</Text></Pressable></View>
+        <View style={{ padding: 20, gap: 12, backgroundColor: '#121212', borderTopWidth: 1, borderTopColor: '#303030' }}><Text style={{ color: '#B0B0B0' }}>{draft ? `${draft.latitude.toFixed(6)}, ${draft.longitude.toFixed(6)}` : 'Click the map to choose a location.'}</Text><Pressable onPress={confirm} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: '#7CFF00', borderRadius: 14 }}><Text style={{ color: '#000000', fontWeight: '700' }}>Confirm location</Text></Pressable></View>
       </View>
     </Modal>
   </>;
