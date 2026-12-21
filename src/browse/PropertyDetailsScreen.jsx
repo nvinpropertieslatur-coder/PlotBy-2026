@@ -186,13 +186,14 @@ export default function PropertyDetailsScreen({ route, navigation }) {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.topBar}>
           <Pressable onPress={() => navigation.goBack()} style={styles.iconButton} accessibilityLabel="Back">
-            <AppText style={styles.iconText}>‹</AppText>
+             <MaterialCommunityIcons name='keyboard-backspace' size={32} color={colors.primary} />
+            
           </Pressable>
-          <View style={styles.status}>
-            <AppText style={styles.statusText}>{getVerificationStatusLabel(record)}</AppText>
+          <View style={{backgroundColor:'#7CFF3D', padding : 10 , borderRadius:20 }}>
+            <AppText variant="title" style={{color:'black', fontWeight:500}}> {record.length} ft X {record.width} ft</AppText> 
           </View>
           <Pressable onPress={toggleBookmark} style={styles.iconButton} accessibilityRole="button" accessibilityLabel={bookmarked ? 'Remove from saved properties' : 'Save property'}>
-            <MaterialCommunityIcons name={bookmarked ? 'bookmark' : 'bookmark-outline'} size={22} color={colors.primary} />
+            <MaterialCommunityIcons name={bookmarked ? 'heart' : 'heart-outline'} size={22} color={colors.primary} />
           </Pressable>
         </View>
 
@@ -201,9 +202,7 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         {record && (
           <>
             <View style={styles.overview}>
-              <AppText variant="title">{title}</AppText>
-              <AppText style={styles.type}>{type}</AppText>
-              <AppText muted>{location || 'Location not provided'}</AppText>
+              
               <AppText style={styles.price}>{formatDisplayedPrice(record.total_amount)}</AppText>
             </View>
             <Section title="Property specifications">
@@ -213,9 +212,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <Detail label={isAgriculture ? `Rate per ${record.area_unit || 'acre'}` : 'Rate per sq.ft.'} value={isAgriculture ? formatDisplayedPrice(record.rate_per_unit) : formatRatePerSqft(record.rate_per_sqft)} />
               {isAgriculture && <Detail label="Discount" value={record.discount_percent == null ? null : `${record.discount_percent}%`} />}
               <Detail label="Facing" value={facing} />
-              {!isAgriculture && <Detail label="Facing details" value={record.facing_details} />}
+              
               {!isAgriculture && <Detail label="Road details" value={record.road_details} />}
-              {!isAgriculture && <Detail label="FIR Extension" value={record.fir_extension} />}
+              
             </Section>
             {isAgriculture && (
               <Section title="Agricultural land details">
@@ -251,7 +250,6 @@ export default function PropertyDetailsScreen({ route, navigation }) {
             <Section title="Additional information">
               <Detail label="RERA registered" value={record.maha_rera_registered == null ? null : record.maha_rera_registered ? 'Yes' : 'No'} />
               <Detail label="Agent / owner" value={record.contact_name || record.agent_full_name} />
-              <Detail label="Contact type" value={record.contact_role} />
               <Detail label="Contact" value={record.contact_number || record.agent_contact_number} />
               {record.description && <AppText style={styles.description}>{record.description}</AppText>}
               {record.rejection_reason && <Detail label="Rejection reason" value={record.rejection_reason} />}

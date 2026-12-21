@@ -1,9 +1,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute,  } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View , Text} from 'react-native';
 import { Layers, List, Map as MapIcon, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CitySelector } from '@/src/browse/features/location/components/CitySelector';
@@ -20,6 +20,7 @@ import { PropertyList } from '@/src/browse/features/plots/components/PropertyLis
 import { useCityPlots } from '@/src/browse/features/plots/hooks';
 import { resetSelectionForPlots } from '@/src/browse/features/plots/selection';
 import { colors, spacing } from '@/src/browse/theme';
+import SearchBarV1 from '@/src/components/SearchBarV1';
 import PropertyPagination from '@/src/components/PropertyPagination';
 import { AgricultureEmptyState } from './features/agriculture/AgricultureEmptyState';
 import { AgricultureFilterScreen } from './features/agriculture/AgricultureFilterScreen';
@@ -653,35 +654,46 @@ export default function PropertyScreen() {
           }
         >
           <View style={styles.header}>
-            <CitySelector
-              value={city ?? activeCity}
-              onChange={handleCityChange}
-            />
+            <View style={styles.locationRow}>
+              <View style={styles.locationSelector}>
+                <CitySelector
+                  value={city ?? activeCity}
+                  onChange={handleCityChange}
+                  borderless
+                />
+              </View>
 
-            <View style={styles.spacer} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Refresh properties"
+                onPress={refresh}
+                style={styles.filter}
+              >
+                <RefreshCw size={19} color={colors.primary} />
+              </Pressable>
+
+              <Pressable
+                accessibilityLabel={`Filters${
+                  activeFilterCount
+                    ? `, ${activeFilterCount} active`
+                    : ''
+                }`}
+                onPress={openFilters}
+                style={styles.filter}
+              >
+                <SlidersHorizontal size={22} color={colors.primary} />
+              </Pressable>
+            </View>
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Refresh properties"
-              onPress={refresh}
-              style={styles.filter}
+              accessibilityLabel="Search properties"
+              onPress={() => (navigation as any).navigate('MainTabs', { screen: 'Search' })}
+              style={styles.searchWrapper}
             >
-              <RefreshCw size={19} color={colors.primary} />
-            </Pressable>
-
-            <Pressable
-              accessibilityLabel={`Filters${
-                activeFilterCount
-                  ? `, ${activeFilterCount} active`
-                  : ''
-              }`}
-              onPress={openFilters}
-              style={styles.filter}
-            >
-              <SlidersHorizontal
-                size={22}
-                color={colors.primary}
-              />
+              <View pointerEvents="none">
+                <SearchBarV1 value="" onChangeText={() => {}} onFilterPress={() => {}} placeholder="Search properties or location..." showFilter={false} />
+              </View>
             </Pressable>
           </View>
 
@@ -709,7 +721,7 @@ export default function PropertyScreen() {
                 >
                   {item === 'plots'
                     ? 'Plots'
-                    : 'Agriculture (Sheti)'}
+                    : 'Sheti'}
                 </AppText>
               </Pressable>
             ))}
@@ -999,15 +1011,31 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   header: {
+    gap: spacing.xs,
+    padding: spacing.xs,
+    borderRadius: 18,
+    backgroundColor: colors.background,
+    borderWidth: 0,
+  },
+  locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 32,
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
+    justifyContent: 'space-between',
+    minHeight: 42,
+    minWidth: 0,
   },
-  spacer: {
+  locationSelector: {
     flex: 1,
+    minWidth: 0,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  searchWrapper: {
+    flex: 1,
+    minWidth: 0,
   },
   filter: {
     position: 'relative',
@@ -1016,8 +1044,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
     marginRight: spacing.xs,
   },
   activeFilter: {

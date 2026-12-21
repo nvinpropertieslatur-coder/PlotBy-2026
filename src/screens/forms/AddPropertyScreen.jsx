@@ -598,14 +598,9 @@ const handleSubmit = async () => {
       if (isNetworkError(error)) {
         setShowNetworkModal(true);
       } else {
-<<<<<<< HEAD
         const message = error?.message || (editingProperty ? 'Failed to update property.' : 'Failed to add property.');
         if (Platform.OS === 'web') window.alert(message);
         else Alert.alert('Error', message);
-=======
-        const message = error?.message || 'Failed to add property.';
-        Alert.alert('Error', message);
->>>>>>> c9a0173539fe434787a7804be49b4518b90d2ea2
       }
     } finally {
       setLoading(false);
