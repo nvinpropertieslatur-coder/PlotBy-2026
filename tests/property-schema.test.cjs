@@ -29,6 +29,55 @@ function propertyClient(rowsByTable) {
   };
 }
 
+test('regular plot keeps checkbox road inputs without FIR Extension in Contact Details', () => {
+  const root = path.resolve('.');
+  const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+  const form = read('src/screens/forms/AddPropertyScreen.jsx');
+  const propertyStep = read('src/screens/forms/propertyDetails.tsx');
+  const contactStep = read('src/screens/forms/contactDetails.tsx');
+  const details = read('src/browse/PropertyDetailsScreen.jsx');
+  const location = read('src/screens/forms/LocationDetails.tsx');
+  const roadValidation = read('src/screens/forms/facingRoadValidation.ts');
+  const migration = read('database/migrations/20261218_add_plot_facing_road_fir_details.sql');
+  const facingValidation = read('database/migrations/20261218_enforce_plot_facing_road_widths.sql');
+
+  assert.doesNotMatch(propertyStep, /Enter Facing Details/);
+  assert.match(propertyStep, /Facing\*/);
+  assert.equal((propertyStep.match(/placeholder="Enter road detail"/g) || []).length, 1);
+  assert.match(propertyStep, /keyboardType="number-pad"/);
+  assert.match(propertyStep, /text !== "" && !\/\^\\d\+\$\/.test\(text\)/);
+  assert.match(propertyStep, /styles\.facingUnit\}>ft<\/Text>/);
+  assert.match(propertyStep, /key=\{item\.direction\}/);
+  assert.doesNotMatch(propertyStep, /Enter Road Details|Enter road width, type, or access details/);
+  assert.doesNotMatch(contactStep, /FIR Extension|firExtension/);
+  assert.doesNotMatch(form, /firExtension|fir_extension:\s*contact\./);
+  assert.doesNotMatch(form, /property\.facingDetails|property\.roadDetails/);
+  assert.match(roadValidation, /Road details are required for \$\{item\.direction\}/);
+  assert.match(roadValidation, /Please enter a valid positive integer road width for \$\{item\.direction\}/);
+  assert.match(form, /return `\$\{item\.direction\}: \$\{item\.value\}`/);
+  assert.match(details, /label="Facing details"/);
+  assert.match(details, /label="Road details"/);
+  assert.match(details, /label="FIR Extension"/);
+  assert.match(migration, /add column if not exists facing_details text/i);
+  assert.match(migration, /add column if not exists road_details text/i);
+  assert.match(migration, /add column if not exists fir_extension text/i);
+  assert.match(facingValidation, /properties_validate_facing_road_widths/i);
+  assert.match(facingValidation, /\[1-9\]\[0-9\]\*/);
+  assert.doesNotMatch(location, /placeholder="Latitude"|placeholder="Longitude"/);
+  assert.match(location, /data\.isConfirmed && data\.latitude != null && data\.longitude != null/);
+  assert.match(location, /Latitude: \{Number\(data\.latitude\)\.toFixed\(4\)\}/);
+  assert.match(location, /Longitude: \{Number\(data\.longitude\)\.toFixed\(4\)\}/);
+  assert.match(location, /latitude:\s*location\?\.latitude/);
+  assert.match(location, /longitude:\s*location\?\.longitude/);
+});
+
+test('regular property facing writes are protected by a database width-validation trigger', () => {
+  const migration = fs.readFileSync(path.join(path.resolve('.'), 'database/migrations/20261218_enforce_plot_facing_road_widths.sql'), 'utf8');
+  assert.match(migration, /before insert or update of facing on public\.properties/i);
+  assert.match(migration, /\[1-9\]\[0-9\]\*/);
+  assert.match(migration, /positive whole-number road width in feet/i);
+});
+
 test('fetches each existing property table without naming columns absent from either schema', async () => {
   const regular = {
     id: 12, user_id: 'owner-1', status: 'verified', address: 'Main Road', city: 'Latur', pincode: '413512',

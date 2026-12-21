@@ -94,7 +94,7 @@ export default function PropertyAddedModal({
 
           {safeProp.latitude != null && safeProp.longitude != null && (
             <View style={styles.locationRow}>
-              <Ionicons name="location-sharp" size={14} color="#8CFF32" />
+              <Ionicons name="location-sharp" size={14} color="#7CFF00" />
               <Text style={styles.coordsText} numberOfLines={1}>
                 {Number(safeProp.latitude).toFixed(4)}, {Number(safeProp.longitude).toFixed(4)} · Confirmed
               </Text>
@@ -141,11 +141,11 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 390,
-    backgroundColor: '#161916',
-    borderRadius: 24,
+    backgroundColor: '#121212',
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: '#293229',
-    padding: 24,
+    padding: 20,
     alignItems: 'center',
     position: 'relative',
     shadowColor: '#000',
@@ -169,11 +169,11 @@ const styles = StyleSheet.create({
     width: 66,
     height: 66,
     borderRadius: 33,
-    backgroundColor: '#8CFF32',
+    backgroundColor: '#7CFF00',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
-    shadowColor: '#8CFF32',
+    shadowColor: '#7CFF00',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -234,18 +234,18 @@ const styles = StyleSheet.create({
     borderColor: '#2E552E',
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: 14,
   },
   statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#8CFF32',
+    backgroundColor: '#7CFF00',
   },
   statusText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#8CFF32',
+    color: '#7CFF00',
     textTransform: 'capitalize',
   },
   divider: {
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   priceValue: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#8CFF32',
+    color: '#7CFF00',
     marginTop: 2,
   },
   areaValue: {
@@ -288,9 +288,9 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     width: '100%',
-    backgroundColor: '#8CFF32',
+    backgroundColor: '#7CFF00',
     paddingVertical: 14,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -303,7 +303,7 @@ const styles = StyleSheet.create({
     width: '100%',
     backgroundColor: '#232923',
     paddingVertical: 13,
-    borderRadius: 999,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

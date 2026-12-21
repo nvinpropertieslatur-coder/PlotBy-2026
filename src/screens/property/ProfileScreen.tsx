@@ -8,7 +8,6 @@ import { Camera, CalendarDays, UserRound } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  Alert,
   ActivityIndicator,
   Modal,
   View,
@@ -23,6 +22,7 @@ import {
   Animated,
   Easing,
 } from 'react-native';
+import { Alert } from '../../components/modals/themedAlert';
 
 import colorsV1 from '../../theme/colors.v1';
 import typographyV1 from '../../theme/typography.v1';
@@ -929,7 +929,7 @@ const styles = StyleSheet.create({
   dateText: { color: colorsV1.textPrimary, ...typographyV1.body },
   datePlaceholder: { color: colorsV1.textMuted },
   dateOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.65)' },
-  dateDialog: { width: '100%', maxWidth: 420, padding: 16, gap: 12, backgroundColor: colorsV1.backgroundSecondary, borderRadius: 20 },
+  dateDialog: { width: '100%', maxWidth: 420, padding: 18, gap: 12, backgroundColor: '#121212', borderRadius: 18, borderWidth: 1, borderColor: '#303830' },
   dateActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   inputWrapper: {
     height: 50,

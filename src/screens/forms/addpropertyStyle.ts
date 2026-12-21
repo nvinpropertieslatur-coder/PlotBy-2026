@@ -344,16 +344,43 @@ propertyTypeText: {
   },
 
   facingInput: {
-    flex: 1,
+    width: "100%",
     height: 45,
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
     borderColor: "#333",
     borderRadius: 10,
     backgroundColor: "#111",
     color: "#fff",
     paddingHorizontal: 12,
-    marginLeft: 15,
     fontSize: 14,
+  },
+
+  facingInputColumn: {
+    flex: 1,
+    marginLeft: 15,
+  },
+
+  facingInputText: {
+    flex: 1,
+    height: 45,
+    color: "#fff",
+    padding: 0,
+    fontSize: 14,
+  },
+
+  facingUnit: {
+    color: "#666",
+    fontSize: 14,
+    marginLeft: 8,
+  },
+
+  facingErrorText: {
+    color: "#FF6B6B",
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 4,
   },
 
   // ============================================================

@@ -2,6 +2,7 @@ import { createNavigationContainerRef, NavigationContainer } from '@react-naviga
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigation/appnavigator';
 import ProfileCompletionPrompt from './src/components/ProfileCompletionPrompt';
+import { ThemedAlertHost } from './src/components/modals/themedAlert';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { supabase } from './src/lib/supabase';
@@ -21,5 +22,5 @@ export default function App() {
   });
   return () => { subscription.remove(); supabase.auth.stopAutoRefresh(); };
  }, []);
- return <SafeAreaProvider><NavigationContainer ref={navigationRef}><AppNavigator /><ProfileCompletionPrompt navigationRef={navigationRef} /></NavigationContainer></SafeAreaProvider>;
+ return <SafeAreaProvider><NavigationContainer ref={navigationRef}><AppNavigator /><ProfileCompletionPrompt navigationRef={navigationRef} /></NavigationContainer><ThemedAlertHost /></SafeAreaProvider>;
 }

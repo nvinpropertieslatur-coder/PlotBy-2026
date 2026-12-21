@@ -17,6 +17,7 @@ import { calculateLandRate } from "./landRateCalculator";
 export default function PropertyDetailsStep({
   propertyType = "plot",
   data,
+  facingErrors = {},
   onChange,
 }) {
   const [showTotalRate, setShowTotalRate] = useState(false);
@@ -497,11 +498,13 @@ export default function PropertyDetailsStep({
   };
 
   const handleFacingText = (index, text) => {
+    if (text !== "" && !/^\d+$/.test(text)) return;
+
     const updatedFacing = [...(data.facing || [])];
 
     updatedFacing[index] = {
       ...updatedFacing[index],
-      value: text,
+      value: text.replace(/^0+(?=\d)/, ""),
     };
 
     update("facing", updatedFacing);
@@ -723,16 +726,26 @@ export default function PropertyDetailsStep({
           </TouchableOpacity>
 
           {item.selected && (
-            <TextInput
-              style={styles.facingInput}
-              placeholder="Enter facing details"
-              placeholderTextColor="#666"
-              value={item.value || ""}
-              onChangeText={(text) =>
-                handleFacingText(index, text)
-              }
-            />
+            <View style={styles.facingInputColumn}>
+              <View style={styles.facingInput}>
+                <TextInput
+                  style={styles.facingInputText}
+                  placeholder="Enter road detail"
+                  placeholderTextColor="#666"
+                  keyboardType="number-pad"
+                  value={item.value || ""}
+                  onChangeText={(text) => handleFacingText(index, text)}
+                />
+                <Text style={styles.facingUnit}>ft</Text>
+              </View>
+              {!!facingErrors[item.direction] && (
+                <Text style={styles.facingErrorText} accessibilityRole="alert">
+                  {facingErrors[item.direction]}
+                </Text>
+              )}
+            </View>
           )}
+
         </View>
       ))}
 

@@ -628,7 +628,7 @@ function RangeInputs({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#0F1211',
+    backgroundColor: '#000000',
   },
 
   header: {
@@ -652,7 +652,7 @@ const styles = StyleSheet.create({
   },
 
   backArrow: {
-    color: '#7CFF3D',
+    color: '#7CFF00',
     fontSize: 34,
     lineHeight: 38,
   },
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
   },
 
   clear: {
-    color: '#7CFF3D',
+    color: '#7CFF00',
     fontWeight: '900',
     fontSize: 17,
   },
@@ -698,7 +698,7 @@ const styles = StyleSheet.create({
   categories: {
     width: '35%',
     maxWidth: 150,
-    backgroundColor: '#101B23',
+    backgroundColor: '#121212',
     borderRightWidth: 1,
     borderRightColor: 'rgba(255,255,255,0.08)',
   },
@@ -731,14 +731,14 @@ const styles = StyleSheet.create({
 
   categoryTextSelected: {
     flex: 1,
-    color: '#7CFF3D',
+    color: '#7CFF00',
     fontSize: 16,
     fontWeight: '700',
     left: 10,
   },
 
   categoryCount: {
-    color: '#7CFF3D',
+    color: '#7CFF00',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -788,8 +788,8 @@ const styles = StyleSheet.create({
   },
 
   checkboxSelected: {
-    borderColor: '#7CFF3D',
-    backgroundColor: '#7CFF3D',
+    borderColor: '#7CFF00',
+    backgroundColor: '#7CFF00',
   },
 
   radio: {
@@ -803,25 +803,25 @@ const styles = StyleSheet.create({
   },
 
   radioSelected: {
-    borderColor: '#7CFF3D',
+    borderColor: '#7CFF00',
   },
 
   radioDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#7CFF3D',
+    backgroundColor: '#7CFF00',
   },
 
   check: {
-    color: '#0F1211',
+    color: '#000000',
     fontSize: 15,
     fontWeight: '800',
     lineHeight: 17,
   },
 
   optionSelected: {
-    color: '#A8FF60',
+    color: '#B0FF65',
     fontWeight: '500',
   },
 
@@ -856,7 +856,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 90,
-    backgroundColor: '#101B23',
+    backgroundColor: '#121212',
     borderTopWidth: 1,
     borderTopColor: 'rgba(255,255,255,0.12)',
   },
@@ -868,7 +868,7 @@ const styles = StyleSheet.create({
   },
 
   resultNumber: {
-    color: '#7CFF3D',
+    color: '#7CFF00',
     fontWeight: '800',
     fontSize: 20,
   },
@@ -881,14 +881,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
-    backgroundColor: '#7CFF3D',
-    shadowColor: '#7CFF3D',
+    backgroundColor: '#7CFF00',
+    shadowColor: '#7CFF00',
     shadowOpacity: 0.22,
     shadowRadius: 8,
   },
 
   applyText: {
-    color: '#0F1211',
+    color: '#000000',
     fontWeight: '800',
     letterSpacing: 0.8,
   },

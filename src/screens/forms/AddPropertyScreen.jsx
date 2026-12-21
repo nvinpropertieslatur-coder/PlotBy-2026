@@ -5,9 +5,8 @@ import {
   Text,
   TouchableOpacity,
   StatusBar,
-  Alert,
-  Platform,
 } from "react-native";
+import { Alert } from '../../components/modals/themedAlert';
 
 import {
   SafeAreaView,
@@ -34,6 +33,7 @@ import {
 import { isNetworkError } from '../../utils/networkUtils';
 import { saveProperty } from '../../services/propertyService';
 import { calculateLandRate, validateLandRate } from './landRateCalculator';
+import { getFacingRoadWidthErrors } from './facingRoadValidation';
 
 import styles from "./addpropertyStyle";
 
@@ -178,6 +178,7 @@ export default function AddPropertyScreen() {
         contact: { fullName: editingProperty.contact_name || editingProperty.agent_full_name || '', contact: editingProperty.contact_number || editingProperty.agent_contact_number || '', role: editingProperty.contact_role || 'Owner', hasQR: editingProperty.maha_rera_registered ? 'yes' : 'no', qrNumber: editingProperty.qr_code_number || '', qrImage: editingProperty.qr_code_image_url || '' },
       } : {}),
     }));
+  const [facingErrors, setFacingErrors] = useState({});
 
   // ============================================================
   // UPDATE FUNCTIONS
@@ -188,6 +189,7 @@ export default function AddPropertyScreen() {
       ...previous,
       property: data,
     }));
+    setFacingErrors(getFacingRoadWidthErrors(data.facing));
   };
 
   const updateLocation = (data) => {
@@ -315,6 +317,10 @@ export default function AddPropertyScreen() {
 
         return false;
       }
+    } else {
+      const nextFacingErrors = getFacingRoadWidthErrors(property.facing);
+      setFacingErrors(nextFacingErrors);
+      if (Object.keys(nextFacingErrors).length > 0) return false;
     }
 
     return true;
@@ -592,9 +598,14 @@ const handleSubmit = async () => {
       if (isNetworkError(error)) {
         setShowNetworkModal(true);
       } else {
+<<<<<<< HEAD
         const message = error?.message || (editingProperty ? 'Failed to update property.' : 'Failed to add property.');
         if (Platform.OS === 'web') window.alert(message);
         else Alert.alert('Error', message);
+=======
+        const message = error?.message || 'Failed to add property.';
+        Alert.alert('Error', message);
+>>>>>>> c9a0173539fe434787a7804be49b4518b90d2ea2
       }
     } finally {
       setLoading(false);
@@ -770,6 +781,7 @@ const handleSubmit = async () => {
             data={
               formData.property
             }
+            facingErrors={facingErrors}
             onChange={
               updateProperty
             }
@@ -788,7 +800,7 @@ const handleSubmit = async () => {
         )}
 
         {step === 3 && (
-          <ContactDetailsStep
+        <ContactDetailsStep
             data={
               formData.contact
             }
