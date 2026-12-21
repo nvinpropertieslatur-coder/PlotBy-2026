@@ -20,7 +20,6 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { supabase } from '../../lib/supabase';
 import { sendWhatsAppOtp } from '../../services/whatsappAuthService';
 
 const { width, height } = Dimensions.get('window');
@@ -148,8 +147,6 @@ export default function SignInScreen({ navigation, route }) {
   const [activeSlide, setActiveSlide] =
     useState(0);
 
-  const [loading, setLoading] = useState(false);
-  const [loginMethod, setLoginMethod] = useState('whatsapp');
   const [whatsAppLoading, setWhatsAppLoading] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
@@ -196,78 +193,6 @@ export default function SignInScreen({ navigation, route }) {
   };
 
   // ===================================================
-  // SIGN IN + SEND OTP
-  // ===================================================
-
-  const handleSignIn = async () => {
-    if (
-      mobile.length !==
-      selectedCountry.digits
-    ) {
-      alert(
-        `Please enter a valid ${selectedCountry.digits}-digit mobile number.`
-      );
-
-      return;
-    }
-
-    const fullNumber =
-      selectedCountry.code + mobile;
-
-    try {
-      setLoading(true);
-
-      console.log(
-        'Sending OTP to:',
-        fullNumber
-      );
-
-      const { error } =
-        await supabase.auth.signInWithOtp({
-          phone: fullNumber,
-        });
-
-      if (error) {
-        console.log(
-          'Send OTP Error:',
-          error.message
-        );
-
-        alert(
-          `Unable to send OTP:\n${error.message}`
-        );
-
-        return;
-      }
-
-      console.log(
-        'OTP sent successfully'
-      );
-
-      // Navigate to OTP screen
-      navigation.navigate('OTP', {
-        mobileNumber: fullNumber,
-        channel: 'sms',
-        returnTo: route?.params?.returnTo,
-      });
-
-    } catch (error) {
-      console.log(
-        'Unexpected OTP error:',
-        error
-      );
-
-      alert(
-        'Something went wrong while sending OTP. Please try again.'
-      );
-
-    } finally {
-      setLoading(false);
-    }
-  };
-
-
-  // ===================================================
   // WHATSAPP SIGN IN + SEND OTP
   // ===================================================
 
@@ -294,11 +219,7 @@ export default function SignInScreen({ navigation, route }) {
       if (!res.success) {
         Alert.alert(
           'WhatsApp OTP unavailable',
-          res.error || 'We could not send a code right now. You can try again or use SMS.',
-          [
-            { text: 'Try again', style: 'cancel' },
-            { text: 'Use SMS instead', onPress: () => setLoginMethod('sms') },
-          ],
+          res.error || 'We could not send a code right now. Please try again.',
         );
         return;
       }
@@ -452,35 +373,6 @@ export default function SignInScreen({ navigation, route }) {
         >
 
 
-        {/* LOGIN METHOD SELECTOR */}
-        <View style={styles.methodTabs}>
-          <TouchableOpacity
-            style={[styles.methodTab, loginMethod === 'whatsapp' && styles.methodTabActive]}
-            onPress={() => setLoginMethod('whatsapp')}
-            activeOpacity={0.8}
-            accessibilityRole="tab"
-            accessibilityLabel="WhatsApp Login"
-          >
-            <WhatsAppLogo size={16} />
-            <Text style={[styles.methodTabText, loginMethod === 'whatsapp' && styles.methodTabTextActive]}>
-              WhatsApp
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.methodTab, loginMethod === 'sms' && styles.methodTabActive]}
-            onPress={() => setLoginMethod('sms')}
-            activeOpacity={0.8}
-            accessibilityRole="tab"
-            accessibilityLabel="Mobile SMS Login"
-          >
-            <Text style={[styles.smsTabIcon, loginMethod === 'sms' && styles.smsTabIconActive]}>💬</Text>
-            <Text style={[styles.methodTabText, loginMethod === 'sms' && styles.methodTabTextActive]}>
-              Mobile SMS
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         {/* TITLE */}
 
         <Text style={styles.loginTitle}>
@@ -575,17 +467,14 @@ export default function SignInScreen({ navigation, route }) {
         </View>
 
         <Text style={styles.deliveryHint}>
-          {loginMethod === 'whatsapp'
-          ? 'We’ll send a 6-digit verification code to this number on WhatsApp.'
-            : 'We’ll send a verification code to this number by SMS.'}
+          We’ll send a 6-digit verification code to this number on WhatsApp.
         </Text>
 
         {/* =================================================
-            PRIMARY ACTION BUTTON (WHATSAPP OR SMS)
+            PRIMARY ACTION BUTTON
         ================================================= */}
 
-        {loginMethod === 'whatsapp' ? (
-          <TouchableOpacity
+        <TouchableOpacity
             style={[
               styles.whatsAppButton,
               mobile.length === selectedCountry.digits
@@ -608,27 +497,7 @@ export default function SignInScreen({ navigation, route }) {
                 </Text>
               </>
             )}
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[
-              styles.signInButton,
-              mobile.length === selectedCountry.digits
-                ? styles.signInActive
-                : styles.signInDisabled,
-            ]}
-            onPress={handleSignIn}
-            activeOpacity={0.8}
-            disabled={loading}
-            accessibilityRole="button"
-            accessibilityLabel="Sign in with SMS"
-          >
-            <Text style={styles.signInText}>
-              {loading ? 'Sending OTP...' : 'Sign In with SMS'}
-            </Text>
-            {!loading && <Text style={styles.arrowRight}>→</Text>}
-          </TouchableOpacity>
-        )}
+        </TouchableOpacity>
 
 
 
@@ -856,50 +725,6 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
 
-  methodTabs: {
-    flexDirection: 'row',
-    backgroundColor: '#0C100E',
-    borderRadius: 12,
-    padding: 3,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-
-  methodTab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 9,
-    gap: 6,
-  },
-
-  methodTabActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-  },
-
-  methodTabText: {
-    color: '#8E9AA8',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-
-  methodTabTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-
-  smsTabIcon: {
-    fontSize: 12,
-    opacity: 0.6,
-  },
-
-  smsTabIconActive: {
-    opacity: 1,
-  },
-
   whatsAppButton: {
     height: 48,
     borderRadius: 14,
@@ -1064,50 +889,6 @@ const styles = StyleSheet.create({
     fontSize: 9,
 
     fontWeight: '600',
-  },
-
-  // ===================================================
-  // SIGN IN
-  // ===================================================
-
-  signInButton: {
-    height: 48,
-
-    borderRadius: 14,
-
-    marginTop: 20,
-
-    flexDirection: 'row',
-
-    alignItems: 'center',
-
-    justifyContent: 'center',
-  },
-
-  signInActive: {
-    backgroundColor: '#24e412',
-  },
-
-  signInDisabled: {
-    backgroundColor: '#24e412',
-  },
-
-  signInText: {
-    color: '#FFFFFF',
-
-    fontSize: 16,
-
-    fontWeight: '700',
-  },
-
-  arrowRight: {
-    color: '#FFFFFF',
-
-    fontSize: 23,
-
-    marginLeft: 12,
-
-    marginTop: -2,
   },
 
   // ===================================================

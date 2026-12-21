@@ -162,6 +162,10 @@ export default function OTPScreen({
     }
   };
 
+  const returnToApp = (returnTo = route?.params?.returnTo) => {
+    navigation.reset(getAuthReturnState(returnTo, navigation.getState().routes));
+  };
+
   // =====================================================
   // VERIFY OTP WITH SUPABASE
   // =====================================================
@@ -282,7 +286,7 @@ export default function OTPScreen({
         showSuccessMessage(
           'Verification Successful',
           'You have successfully signed in with WhatsApp!',
-          () => navigation.reset(getAuthReturnState(route?.params?.returnTo, navigation.getState().routes))
+          () => returnToApp()
         );
         return;
       }
@@ -369,7 +373,7 @@ export default function OTPScreen({
       showSuccessMessage(
         'Verification Successful',
         'You have successfully signed in!',
-        () => navigation.reset(getAuthReturnState(route?.params?.returnTo, navigation.getState().routes))
+        () => returnToApp()
       );
 
     } catch (error) {
@@ -783,6 +787,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+
 
   content: {
     flex: 1,

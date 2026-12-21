@@ -178,14 +178,11 @@ async function handleRequest(req, res) {
       return sendJson(res, 200, {
         status: 'ok',
         service: 'plotby-whatsapp-auth',
-<<<<<<< HEAD
         twilioConfigured: whatsappService.isConfigured(),
         supabaseConfigured: Boolean(supabaseAuthService.adminClient),
-=======
         metaConfigured: whatsappService.isConfigured(),
         supabaseConfigured: Boolean(supabaseAuthService.publicClient),
         supabaseAdminConfigured: Boolean(supabaseAuthService.adminClient),
->>>>>>> 7d9a8bef438e1e16fa06c1b0fb7874da3db3bd3f
         timestamp: new Date().toISOString(),
       });
     }

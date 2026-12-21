@@ -1,9 +1,12 @@
-import { NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator from './src/navigation/appnavigator';
+import ProfileCompletionPrompt from './src/components/ProfileCompletionPrompt';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { supabase } from './src/lib/supabase';
+
+const navigationRef = createNavigationContainerRef();
 export default function App() {
  useEffect(() => {
   void supabase.auth.getSession().then(({ data, error }) => {
@@ -18,5 +21,5 @@ export default function App() {
   });
   return () => { subscription.remove(); supabase.auth.stopAutoRefresh(); };
  }, []);
- return <SafeAreaProvider><NavigationContainer><AppNavigator /></NavigationContainer></SafeAreaProvider>;
+ return <SafeAreaProvider><NavigationContainer ref={navigationRef}><AppNavigator /><ProfileCompletionPrompt navigationRef={navigationRef} /></NavigationContainer></SafeAreaProvider>;
 }
