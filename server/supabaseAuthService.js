@@ -3,6 +3,24 @@ const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
 const { normalizePhone } = require('./otpStore');
 
+const dashboardEditablePropertyFields = {
+  properties: [
+    'agent_full_name', 'agent_contact_number', 'address', 'city', 'pincode', 'latitude', 'longitude',
+    'total_area', 'length', 'width', 'rate_per_sqft', 'discount', 'total_amount', 'facing',
+    'social_media_link', 'maha_rera_registered',
+  ],
+  agricultural_properties: [
+    'title', 'contact_name', 'contact_number', 'contact_role', 'address', 'city', 'pincode',
+    'latitude', 'longitude', 'total_area', 'area_unit', 'length', 'width', 'rate_per_unit',
+    'discount_percent', 'total_amount', 'facing', 'land_type', 'road_access', 'water_sources',
+    'agriculture_details', 'social_media_link', 'maha_rera_registered',
+  ],
+};
+const dashboardNumericPropertyFields = new Set([
+  'latitude', 'longitude', 'total_area', 'length', 'width', 'rate_per_sqft', 'rate_per_unit',
+  'discount', 'discount_percent', 'total_amount',
+]);
+
 class SupabaseAuthService {
   constructor() {
     this.dashboardPropertyListeners = new Set();
@@ -103,10 +121,10 @@ class SupabaseAuthService {
     };
   }
 
-  async manageDashboardProperty({ id, sourceTable, action, checklist, verifiedBy, rejectionReason }) {
+  async manageDashboardProperty({ id, sourceTable, action, checklist, verifiedBy, rejectionReason, updates }) {
     this.initClients();
     const allowedTables = ['properties', 'agricultural_properties'];
-    const allowedActions = ['verify', 'reject', 'unverify', 'activate', 'sold', 'archive', 'delete'];
+    const allowedActions = ['verify', 'reject', 'unverify', 'activate', 'sold', 'archive', 'delete', 'edit'];
     const fail = (status, message) => Object.assign(new Error(message), { status });
     if (!this.adminClient) throw fail(503, 'Property management is unavailable: configure SUPABASE_SERVICE_ROLE_KEY on the backend.');
     if (!allowedTables.includes(sourceTable)) throw fail(400, 'Unsupported property table.');
@@ -137,6 +155,43 @@ class SupabaseAuthService {
       throw fail(502, `${sourceTable}: ${readError.message}`);
     }
     if (!existing) throw fail(404, 'Property was not found.');
+
+    if (action === 'edit') {
+      if (!updates || typeof updates !== 'object' || Array.isArray(updates)) throw fail(400, 'Property updates must be provided as an object.');
+      const updateKeys = Object.keys(updates);
+      if (!updateKeys.length) throw fail(400, 'Enter at least one property detail to update.');
+      const allowedFields = dashboardEditablePropertyFields[sourceTable];
+      const unsupported = updateKeys.find(field => !allowedFields.includes(field) || !Object.prototype.hasOwnProperty.call(existing, field));
+      if (unsupported) throw fail(400, `The ${unsupported} field cannot be edited for this property.`);
+      const phoneField = sourceTable === 'properties' ? 'agent_contact_number' : 'contact_number';
+      if (Object.prototype.hasOwnProperty.call(updates, phoneField) && !/^\d{10}$/.test(String(updates[phoneField] ?? ''))) {
+        throw fail(400, 'Contact phone number must contain exactly 10 digits.');
+      }
+      for (const field of updateKeys) {
+        const value = updates[field];
+        if (value !== null && dashboardNumericPropertyFields.has(field) && (String(value).trim() === '' || !Number.isFinite(Number(value)))) {
+          throw fail(400, `${field} must be a valid number.`);
+        }
+        if (field === 'maha_rera_registered' && value !== null && typeof value !== 'boolean') {
+          throw fail(400, 'RERA registered must be a boolean value.');
+        }
+        if (Array.isArray(value) && value.some(item => typeof item !== 'string')) {
+          throw fail(400, `${field} must contain text values only.`);
+        }
+        if (value !== null && !dashboardNumericPropertyFields.has(field) && field !== 'maha_rera_registered' && typeof value !== 'string' && !Array.isArray(value)) {
+          throw fail(400, `${field} must be text.`);
+        }
+      }
+      const { data, error } = await this.adminClient
+        .from(sourceTable)
+        .update(updates)
+        .eq('id', id)
+        .select('*')
+        .maybeSingle();
+      if (error) throw fail(502, `${sourceTable}: ${error.message}`);
+      if (!data) throw fail(404, 'Property was not updated.');
+      return { action, property: { ...data, source_table: sourceTable } };
+    }
 
     const listingAction = ['sold', 'archive', 'activate'].includes(action);
     const storedVerification = String(existing.verification_status || '').trim().toLowerCase();

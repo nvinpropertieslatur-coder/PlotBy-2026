@@ -113,6 +113,8 @@ test('WhatsApp Auth: HTTP API /send-otp validates phone, enforces rate limit, an
   const server = http.createServer(handleRequest);
   await new Promise(resolve => server.listen(0, resolve));
   const port = server.address().port;
+  const originalSend = whatsappService.sendOtp;
+  whatsappService.sendOtp = async () => ({ success: true, messageId: 'mock-request' });
 
   try {
     // 1. Invalid phone rejection
@@ -134,6 +136,7 @@ test('WhatsApp Auth: HTTP API /send-otp validates phone, enforces rate limit, an
     const validData = await validRes.json();
     assert.equal(validData.success, true);
     assert.equal(validData.cooldownSeconds, 30);
+    assert.equal(validData.requestId, 'mock-request');
 
     // 3. Repeated send within cooldown triggers 429
     const repeatedRes = await fetch(`http://localhost:${port}/api/auth/whatsapp/send-otp`, {
@@ -145,6 +148,7 @@ test('WhatsApp Auth: HTTP API /send-otp validates phone, enforces rate limit, an
     const repeatedData = await repeatedRes.json();
     assert.equal(repeatedData.code, 'COOLDOWN_ACTIVE');
   } finally {
+    whatsappService.sendOtp = originalSend;
     await new Promise(resolve => server.close(resolve));
   }
 });
@@ -155,15 +159,20 @@ test('WhatsApp Auth: HTTP API /verify-otp validates OTP format and verifies corr
   const port = server.address().port;
 
   const phone = '919777712345';
-  const otp = '4567';
-  saveOtp(phone, otp);
+  const otp = '123456';
+  const originalVerify = whatsappService.verifyOtp;
+  const originalAuthenticate = supabaseAuthService.authenticateUserByPhone;
+  whatsappService.verifyOtp = async (_phone, entered) => entered === otp
+    ? { success: true, message: 'OTP verified successfully.' }
+    : { success: false, message: 'Invalid or expired OTP.' };
+  supabaseAuthService.authenticateUserByPhone = async () => ({ user: { id: 'test-user' }, session: {}, isNewUser: false });
 
   try {
-    // Malformed OTP (not 4 digits)
+    // Malformed OTP (not 6 digits)
     const malformedRes = await fetch(`http://localhost:${port}/api/auth/whatsapp/verify-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone, otp: '12' }),
+      body: JSON.stringify({ phone, otp: '1234' }),
     });
     assert.equal(malformedRes.status, 400);
 
@@ -178,11 +187,45 @@ test('WhatsApp Auth: HTTP API /verify-otp validates OTP format and verifies corr
     assert.equal(correctData.success, true);
     assert.ok(correctData.user);
   } finally {
+    whatsappService.verifyOtp = originalVerify;
+    supabaseAuthService.authenticateUserByPhone = originalAuthenticate;
     await new Promise(resolve => server.close(resolve));
   }
 });
 
-test('WhatsApp Auth: Meta service handles recipient validation and error formatting', () => {
-  assert.throws(() => whatsappService.formatRecipient('abc'), /Invalid phone number/);
-  assert.equal(whatsappService.formatRecipient('+91 9876543210'), '919876543210');
+test('Fast2SMS adapter sends and verifies six-digit Smart OTP codes without exposing credentials', async () => {
+  const original = {
+    key: process.env.FAST2SMS_API_KEY,
+    id: process.env.FAST2SMS_OTP_ID,
+    channel: process.env.FAST2SMS_OTP_CHANNEL,
+  };
+  const originalFetch = global.fetch;
+  const requests = [];
+  process.env.FAST2SMS_API_KEY = 'backend-test-key';
+  process.env.FAST2SMS_OTP_ID = 'Ab12Cd34Ef';
+  process.env.FAST2SMS_OTP_CHANNEL = 'whatsapp';
+  global.fetch = async (url, options) => {
+    requests.push({ url, options, body: JSON.parse(options.body) });
+    return { ok: true, status: 200, json: async () => ({ return: true, request_id: 'mock' }) };
+  };
+  try {
+    const sent = await whatsappService.sendOtp('+91 9876543210');
+    assert.equal(sent.success, true);
+    assert.equal(requests[0].body.otp_length, 6);
+    assert.equal(requests[0].body.otp_id, 'Ab12Cd34Ef');
+    assert.equal(requests[0].options.headers.authorization, 'backend-test-key');
+    assert.equal((await whatsappService.verifyOtp('+91 9876543210', '123456')).success, true);
+    assert.match(requests[1].url, /\/verify$/);
+    await assert.rejects(whatsappService.verifyOtp('+91 9876543210', '1234'), /6-digit/);
+  } finally {
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries({ FAST2SMS_API_KEY: original.key, FAST2SMS_OTP_ID: original.id, FAST2SMS_OTP_CHANNEL: original.channel })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test('Fast2SMS adapter validates Indian recipient formatting', () => {
+  assert.throws(() => whatsappService.formatRecipient('abc'), /valid 10-digit Indian mobile number/);
+  assert.equal(whatsappService.formatRecipient('+91 9876543210'), '9876543210');
 });

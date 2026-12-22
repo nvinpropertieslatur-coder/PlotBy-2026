@@ -94,9 +94,9 @@ test('management service updates only supported table fields and fails closed wi
   const originalInit = service.initClients;
   const originalAdmin = service.adminClient;
   const records = {
-    properties: [{ id: 'plot-1', status: 'active', verification_status: 'unverified', total_amount: 100 }],
+    properties: [{ id: 'plot-1', status: 'active', verification_status: 'unverified', total_amount: 100, agent_full_name: 'Agent One', agent_contact_number: '9876543210', address: 'Old address' }],
     agricultural_properties: [
-      { id: 'agri-1', verification_status: 'pending', listing_status: 'active', total_amount: 200 },
+      { id: 'agri-1', verification_status: 'pending', listing_status: 'active', total_amount: 200, contact_name: 'Farm Owner', contact_number: '9988776655' },
       { id: 'agri-2', verification_status: 'pending', listing_status: 'active', total_amount: 300 },
     ],
   };
@@ -104,6 +104,14 @@ test('management service updates only supported table fields and fails closed wi
   service.adminClient = { from: table => new MemoryQuery(records, table) };
   try {
     const checked = [true, true, true, true, true];
+    await service.manageDashboardProperty({ id: 'plot-1', sourceTable: 'properties', action: 'edit', updates: { agent_full_name: 'Updated Agent', agent_contact_number: '9123456789', address: 'New address' } });
+    assert.equal(records.properties[0].agent_contact_number, '9123456789');
+    assert.equal(records.properties[0].address, 'New address');
+    await assert.rejects(service.manageDashboardProperty({ id: 'plot-1', sourceTable: 'properties', action: 'edit', updates: { agent_contact_number: '123456789' } }), { status: 400 });
+    await assert.rejects(service.manageDashboardProperty({ id: 'plot-1', sourceTable: 'properties', action: 'edit', updates: { user_id: 'forged-owner' } }), { status: 400 });
+    await service.manageDashboardProperty({ id: 'agri-1', sourceTable: 'agricultural_properties', action: 'edit', updates: { contact_number: '9123456789', contact_name: 'Updated Farm Owner' } });
+    assert.equal(records.agricultural_properties[0].contact_number, '9123456789');
+    assert.equal(records.agricultural_properties[0].verification_status, 'pending');
     await assert.rejects(service.manageDashboardProperty({ id: 'agri-1', sourceTable: 'agricultural_properties', action: 'sold' }), { status: 409 });
     await assert.rejects(service.manageDashboardProperty({ id: 'plot-1', sourceTable: 'properties', action: 'sold' }), { status: 409 });
     await service.manageDashboardProperty({ id: 'agri-1', sourceTable: 'agricultural_properties', action: 'verify', checklist: checked, verifiedBy: 'Agent Example' });

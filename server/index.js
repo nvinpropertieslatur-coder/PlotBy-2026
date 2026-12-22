@@ -23,7 +23,7 @@ if (fs.existsSync(envFilePath)) {
 const http = require('http');
 const crypto = require('crypto');
 const { parse } = require('url');
-const { generateOtp, checkRateLimit, saveOtp, verifyOtp, normalizePhone } = require('./otpStore');
+const { normalizePhone } = require('./otpStore');
 const whatsappService = require('./whatsappService');
 const supabaseAuthService = require('./supabaseAuthService');
 
@@ -32,6 +32,47 @@ const HOST = process.env.HOST || '0.0.0.0';
 const DASHBOARD_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const dashboardSessions = new Map();
 const dashboardLoginAttempts = new Map();
+//rate-limit map
+const otpSendAttempts = new Map();
+const OTP_RESEND_COOLDOWN_MS = 30000;
+const OTP_MAX_HOURLY_REQUESTS = 6;
+const OTP_MAX_VERIFY_ATTEMPTS = 5;
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
+const otpVerifyAttempts = new Map();
+
+function checkRateLimit(phone) {
+  const now = Date.now();
+  const record = otpSendAttempts.get(phone);
+  if (!record) return { allowed: true, recent: [] };
+  const recent = record.requests.filter(timestamp => now - timestamp < 60 * 60 * 1000);
+  const waitMs = OTP_RESEND_COOLDOWN_MS - (now - record.lastSentAt);
+  if (waitMs > 0) {
+    const secondsRemaining = Math.ceil(waitMs / 1000);
+    return { allowed: false, code: 'COOLDOWN_ACTIVE', secondsRemaining, message: `Please wait ${secondsRemaining} seconds before requesting another OTP.` };
+  }
+  if (recent.length >= OTP_MAX_HOURLY_REQUESTS) {
+    return { allowed: false, code: 'HOURLY_LIMIT_EXCEEDED', message: 'Too many OTP requests for this number. Please try again after an hour.' };
+  }
+  return { allowed: true, recent };
+}
+
+function recordOtpSend(phone, recent) {
+  const now = Date.now();
+  otpSendAttempts.set(phone, { lastSentAt: now, requests: [...recent, now] });
+  otpVerifyAttempts.set(phone, { startedAt: now, attempts: 0 });
+}
+
+function allowOtpVerification(phone) {
+  const now = Date.now();
+  let record = otpVerifyAttempts.get(phone);
+  if (!record || now - record.startedAt > OTP_EXPIRY_MS) {
+    record = { startedAt: now, attempts: 0 };
+    otpVerifyAttempts.set(phone, record);
+  }
+  if (record.attempts >= OTP_MAX_VERIFY_ATTEMPTS) return false;
+  record.attempts += 1;
+  return true;
+}
 
 function isLocalDashboardRequest(req) {
   const origin = req.headers.origin;
@@ -178,15 +219,12 @@ async function handleRequest(req, res) {
       return sendJson(res, 200, {
         status: 'ok',
         service: 'plotby-whatsapp-auth',
-        twilioConfigured: whatsappService.isConfigured(),
-        supabaseConfigured: Boolean(supabaseAuthService.adminClient),
-        metaConfigured: whatsappService.isConfigured(),
+        fast2smsConfigured: whatsappService.isConfigured(),
         supabaseConfigured: Boolean(supabaseAuthService.publicClient),
         supabaseAdminConfigured: Boolean(supabaseAuthService.adminClient),
-        timestamp: new Date().toISOString(),
+        timestamp: new Date().toISOString()
       });
     }
-
     // Local-only dashboard access for V1. Credentials stay on the server and
     // the browser receives only an HTTP-only session cookie.
     if (pathname.startsWith('/api/dashboard/')) {
@@ -289,6 +327,7 @@ async function handleRequest(req, res) {
             checklist: body.checklist,
             verifiedBy: body.verifiedBy,
             rejectionReason: body.rejectionReason,
+            updates: body.updates,
           });
           return sendDashboardJson(req, res, 200, { success: true, ...result });
         } catch (managementError) {
@@ -332,33 +371,20 @@ async function handleRequest(req, res) {
         });
       }
 
-      // 2. Generate secure 4-digit OTP
-      const otp = generateOtp();
-
-      // 3. Save hashed OTP (never store plaintext OTP)
-      const saveResult = saveOtp(digits, otp);
-
-      // 4. Send via Meta WhatsApp Cloud API
       try {
-        const sendResult = await whatsappService.sendOtp(phone, otp);
-
-        const responsePayload = {
+        const sendResult = await whatsappService.sendOtp(phone);
+        recordOtpSend(digits, rateLimit.recent || []);
+        return sendJson(res, 200, {
           success: true,
-          message: 'OTP sent successfully to your WhatsApp number.',
-          cooldownSeconds: saveResult.cooldownSeconds,
-          expiresAt: saveResult.expiresAt,
-        };
-
-        if (sendResult.devMock) {
-          responsePayload.devNotice = sendResult.message;
-        }
-
-        return sendJson(res, 200, responsePayload);
+          message: 'WhatsApp OTP submitted through Fast2SMS.',
+          requestId: sendResult.messageId,
+          cooldownSeconds: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000),
+          expiresAt: new Date(Date.now() + OTP_EXPIRY_MS).toISOString(),
+        });
       } catch (sendError) {
-        console.error('[send-otp] Delivery error:', sendError.message);
-        return sendJson(res, 502, {
+        return sendJson(res, sendError.status || 502, {
           success: false,
-          error: sendError.message || 'Failed to deliver OTP to WhatsApp.',
+          error: sendError.message || 'Failed to deliver OTP through Fast2SMS.',
         });
       }
     }
@@ -380,24 +406,40 @@ async function handleRequest(req, res) {
       const digits = normalizePhone(phone);
       const cleanedOtp = String(otp).trim();
 
-      if (!/^\d{4}$/.test(cleanedOtp)) {
+      if (!/^\d{6}$/.test(cleanedOtp)) {
         return sendJson(res, 400, {
           success: false,
-          error: 'OTP must be a 4-digit numeric code.',
+          error: 'OTP must be a 6-digit numeric code.',
         });
       }
 
-      // 1. Verify OTP against stored hash (checks expiry, attempts, invalidates upon success)
-      const verification = verifyOtp(digits, cleanedOtp);
+      if (!allowOtpVerification(digits)) {
+        return sendJson(res, 429, {
+          success: false,
+          code: 'MAX_ATTEMPTS_EXCEEDED',
+          error: 'Too many incorrect OTP attempts. Request a new code and try again.',
+        });
+      }
+
+      let verification;
+      try {
+        verification = await whatsappService.verifyOtp(phone, cleanedOtp);
+      } catch (verifyError) {
+        return sendJson(res, verifyError.status || 502, {
+          success: false,
+          error: verifyError.message || 'Fast2SMS could not verify this OTP.',
+        });
+      }
 
       if (!verification.success) {
         return sendJson(res, 400, {
           success: false,
-          code: verification.code,
+          code: 'INVALID_OR_EXPIRED_OTP',
           error: verification.message,
-          attemptsRemaining: verification.attemptsRemaining,
+          attemptsRemaining: Math.max(0, OTP_MAX_VERIFY_ATTEMPTS - (otpVerifyAttempts.get(digits)?.attempts || 0)),
         });
       }
+      otpVerifyAttempts.delete(digits);
 
       // 2. Authenticate or create user in Supabase
       try {
@@ -438,10 +480,10 @@ const server = http.createServer(handleRequest);
 
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
-    console.log(`Plotby WhatsApp Auth Server listening on http://${HOST}:${PORT}`);
-        console.log(`- Health check (Local): http://127.0.0.1:${PORT}/api/health`);
+    console.log(`PlotBy authentication server listening on http://${HOST}:${PORT}`);
+    console.log(`- Health check (Local): http://127.0.0.1:${PORT}/api/health`);
     console.log(`- Health check (Wi-Fi LAN / Phone): http://192.168.29.205:${PORT}/api/health`);
-    console.log(`- Twilio WhatsApp configured: ${whatsappService.isConfigured() ? 'YES' : 'NO (Check TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_WHATSAPP_FROM in .env)'}`);
+    console.log(`- Fast2SMS WhatsApp OTP configured: ${whatsappService.isConfigured() ? 'YES' : 'NO (Smart OTP ID and explicit WhatsApp channel configuration are required)'}`);
   });
 }
 

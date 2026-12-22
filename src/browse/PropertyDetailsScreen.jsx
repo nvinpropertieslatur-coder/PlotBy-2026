@@ -191,9 +191,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
           <Pressable onPress={() => navigation.goBack()} style={styles.iconButton} accessibilityLabel="Back">
              <MaterialCommunityIcons name='keyboard-backspace' size={32} color={colors.primary} />
           </Pressable>
-          <View style={{backgroundColor:'#7CFF3D', padding : 10 , borderRadius:20 }}>
-            <AppText variant="title" style={{color:'black', fontWeight:500}}> {record.length} ft X {record.width} ft</AppText> 
-          </View>
+          {record?.length != null && record?.width != null && <View style={{backgroundColor:'#7CFF3D', padding : 10 , borderRadius:20 }}>
+            <AppText variant="title" style={{color:'black', fontWeight:500}}> {record.length} ft X {record.width} ft</AppText>
+          </View>}
           <Pressable onPress={toggleBookmark} style={styles.iconButton} accessibilityRole="button" accessibilityLabel={bookmarked ? 'Remove from saved properties' : 'Save property'}>
             <MaterialCommunityIcons name={bookmarked ? 'heart' : 'heart-outline'} size={22} color={colors.primary} />
           </Pressable>

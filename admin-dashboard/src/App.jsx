@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import {
   AlertCircle, Archive, ArrowUp, BadgeCheck, Bell, Building2, ChevronDown, ChevronRight,
   ClipboardCheck, ExternalLink, FileSearch, LayoutDashboard, LocateFixed, LogOut, MapPin, Menu, Search,
-  Settings, ShieldCheck, Sprout, Tag, Trash2, X,
+  Pencil, Save, Settings, ShieldCheck, Sprout, Tag, Trash2, X,
 } from 'lucide-react';
 import { API_BASE, clearToken, fetchProperties, login, logout, manageProperty, validateSession } from './services/api.js';
 import { formatDate, formatMoney, friendlyStatus, getContact, getDashboardStatistics, getLocation, getManagementActionOptions, getTitle, getType, listingStatus, matchesPropertyCategory, verificationStatus } from './services/propertyService.js';
@@ -32,8 +32,40 @@ const managementActionPresentation = {
 
 function samePropertySnapshot(current, next) {
   if (current.length !== next.length) return false;
-  const watchedFields = ['id', 'source_table', 'updated_at', 'created_at', 'status', 'listing_status', 'verification_status', 'title', 'property_title', 'property_name', 'address', 'city', 'pincode', 'total_area', 'total_amount', 'agent_full_name', 'agent_contact_number', 'contact_name', 'contact_number'];
+  const watchedFields = ['id', 'source_table', 'updated_at', 'created_at', 'status', 'listing_status', 'verification_status', 'title', 'property_title', 'property_name', 'address', 'city', 'pincode', 'latitude', 'longitude', 'total_area', 'area_unit', 'length', 'width', 'rate_per_sqft', 'rate_per_unit', 'discount', 'discount_percent', 'total_amount', 'facing', 'land_type', 'road_access', 'water_sources', 'agriculture_details', 'social_media_link', 'maha_rera_registered', 'contact_role', 'agent_full_name', 'agent_contact_number', 'contact_name', 'contact_number'];
   return current.every((row, index) => watchedFields.every(field => row[field] === next[index]?.[field]));
+}
+
+const editablePropertyFields = {
+  properties: [
+    { key: 'agent_full_name', label: 'Contact name' }, { key: 'agent_contact_number', label: 'Contact number', type: 'phone' },
+    { key: 'address', label: 'Address' }, { key: 'city', label: 'City' }, { key: 'pincode', label: 'Pincode' },
+    { key: 'latitude', label: 'Latitude', type: 'number' }, { key: 'longitude', label: 'Longitude', type: 'number' },
+    { key: 'total_area', label: 'Area', type: 'number' }, { key: 'length', label: 'Length', type: 'number' }, { key: 'width', label: 'Width', type: 'number' },
+    { key: 'rate_per_sqft', label: 'Rate per sq.ft.', type: 'number' }, { key: 'discount', label: 'Discount', type: 'number' }, { key: 'total_amount', label: 'Total amount', type: 'number' },
+    { key: 'facing', label: 'Facing', type: 'facing' }, { key: 'social_media_link', label: 'Social media link' }, { key: 'maha_rera_registered', label: 'RERA registered', type: 'boolean' },
+  ],
+  agricultural_properties: [
+    { key: 'title', label: 'Property title' }, { key: 'contact_name', label: 'Contact name' }, { key: 'contact_number', label: 'Contact number', type: 'phone' },
+    { key: 'contact_role', label: 'Contact role' }, { key: 'address', label: 'Address' }, { key: 'city', label: 'City' }, { key: 'pincode', label: 'Pincode' },
+    { key: 'latitude', label: 'Latitude', type: 'number' }, { key: 'longitude', label: 'Longitude', type: 'number' },
+    { key: 'total_area', label: 'Area', type: 'number' }, { key: 'area_unit', label: 'Area unit' }, { key: 'length', label: 'Length', type: 'number' }, { key: 'width', label: 'Width', type: 'number' },
+    { key: 'rate_per_unit', label: 'Rate per unit', type: 'number' }, { key: 'discount_percent', label: 'Discount percent', type: 'number' }, { key: 'total_amount', label: 'Total amount', type: 'number' },
+    { key: 'facing', label: 'Facing', type: 'facing' }, { key: 'land_type', label: 'Land type' }, { key: 'road_access', label: 'Road access' },
+    { key: 'water_sources', label: 'Water sources', type: 'textarea' }, { key: 'agriculture_details', label: 'Agriculture details', type: 'textarea' },
+    { key: 'social_media_link', label: 'Social media link' }, { key: 'maha_rera_registered', label: 'RERA registered', type: 'boolean' },
+  ],
+};
+
+function editableValue(value, field) {
+  if (field.type === 'boolean') return value === true || String(value).toLowerCase() === 'true' ? 'true' : value === false || String(value).toLowerCase() === 'false' ? 'false' : '';
+  if (field.type === 'facing' && Array.isArray(value)) return value.join(', ');
+  return value == null ? '' : String(value);
+}
+
+function normalizeAdminPhoneInput(value) {
+  const digits = value.replace(/\D/g, '');
+  return /^91[6-9]\d{9}$/.test(digits) ? digits.slice(2) : digits;
 }
 
 export default function App() {
@@ -224,6 +256,7 @@ function DashboardShell({ session, onLogout }) {
       archive: ['Property Archived', 'The property listing status was saved as archived.'],
       activate: ['Property Restored', 'The property listing status was saved as active.'],
       delete: ['Property Deleted', 'The property was deleted successfully.'],
+      edit: ['Property Information Updated', 'The updated property details were saved successfully.'],
     };
     const [title, message] = messages[action] || ['Done', 'The property update was saved successfully.'];
     setActionDialog({ title, message });
@@ -252,7 +285,7 @@ function DashboardShell({ session, onLogout }) {
       <div className="nav-caption">WORKSPACE</div>
       <nav>{navItems.map(({ to, label, icon: Icon }) => <button key={to} type="button" aria-current={normalizedPath === to ? 'page' : undefined} onClick={() => { setCurrentPath(to); navigateTo(to); setMenuOpen(false); }} className={`nav-link ${normalizedPath === to ? 'nav-active' : ''}`}><Icon size={18} /><span>{label}</span>{label === 'Unverified' && <span className="nav-count">{unverifiedCount}</span>}{label === 'Notifications' && unreadCount > 0 && <span className="nav-count">{unreadCount}</span>}</button>)}</nav>
       <button className="nav-link sidebar-logout" onClick={onLogout}><LogOut size={18} /><span>Logout</span></button>
-      <div className="sidebar-footer"><span className="online-dot" /><div><b>Development session</b><small>Expires {new Date(session.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div></div>
+      <div className="sidebar-footer"><span className="online-dot" /><div><b>Admin session</b><small>Expires {new Date(session.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div></div>
     </aside>
     {menuOpen && <button className="scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <section className="main-column">
@@ -347,6 +380,10 @@ function PropertyList({ rows, loading, onOpen, filter = 'all', title = 'All Prop
 function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage, onAlreadyVerified }) {
   const [busyAction, setBusyAction] = useState('');
   const [actionError, setActionError] = useState('');
+  const [editingInformation, setEditingInformation] = useState(false);
+  const [editValues, setEditValues] = useState({});
+  const [editError, setEditError] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
   const [modalAction, setModalAction] = useState('');
   const [mapResetToken, setMapResetToken] = useState(0);
   const [checklist, setChecklist] = useState([false, false, false, false, false]);
@@ -354,6 +391,61 @@ function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage, onAl
   const [rejectionReason, setRejectionReason] = useState('');
   const property = rows.find(row => String(row.id) === String(propertyId) && (!sourceTable || row.source_table === sourceTable));
   if (!property) return <><div className="page-heading"><div><div className="eyebrow">PROPERTY DETAILS</div><h1>Property not found</h1></div><button className="outline-button" onClick={onBack}>Back to properties</button></div><EmptyState title="Record unavailable" text="It may have been removed or Supabase did not return it." /></>;
+  const editFields = editablePropertyFields[property.source_table].filter(field => Object.prototype.hasOwnProperty.call(property, field.key));
+  function startEditingInformation() {
+    setEditValues(Object.fromEntries(editFields.map(field => [field.key, editableValue(property[field.key], field)])));
+    setEditError('');
+    setEditingInformation(true);
+  }
+  function updateInformationField(field, value) {
+    setEditValues(current => {
+      const next = { ...current, [field.key]: field.type === 'phone' ? normalizeAdminPhoneInput(value) : value };
+      // Regular-property dimensions are recorded in feet and area in sq.ft.
+      // Agricultural area uses acre units, so leave that field independent.
+      if (property.source_table === 'properties' && (field.key === 'length' || field.key === 'width')) {
+        const lengthText = String(next.length ?? '').trim();
+        const widthText = String(next.width ?? '').trim();
+        const length = Number(lengthText);
+        const width = Number(widthText);
+        next.total_area = lengthText && widthText && Number.isFinite(length) && Number.isFinite(width)
+          ? String(length * width)
+          : '';
+      }
+      return next;
+    });
+  }
+  async function submitInformationEdit(event) {
+    event.preventDefault();
+    if (editBusy) return;
+    const phoneField = editFields.find(field => field.type === 'phone');
+    if (!phoneField || !/^\d{10}$/.test(editValues[phoneField.key] || '')) {
+      setEditError('Enter a valid 10-digit contact phone number.');
+      return;
+    }
+    const changedFields = editFields.filter(field => (editValues[field.key] ?? '') !== editableValue(property[field.key], field));
+    if (!changedFields.length) {
+      setEditError('No property information has changed.');
+      return;
+    }
+    const updates = Object.fromEntries(changedFields.map(field => {
+      const value = editValues[field.key] ?? '';
+      if (field.type === 'number') return [field.key, value.trim() === '' ? null : Number(value)];
+      if (field.type === 'boolean') return [field.key, value === '' ? null : value === 'true'];
+      if (field.type === 'facing' && Array.isArray(property[field.key])) return [field.key, value.split(',').map(item => item.trim()).filter(Boolean)];
+      return [field.key, value.trim() || null];
+    }));
+    setEditBusy(true);
+    setEditError('');
+    try {
+      await onManage(property, 'edit', { updates });
+      setEditingInformation(false);
+      setEditValues({});
+    } catch (error) {
+      setEditError(error.message || 'Could not update property information.');
+    } finally {
+      setEditBusy(false);
+    }
+  }
   const contact = getContact(property);
   const status = verificationStatus(property);
   const currentListingStatus = listingStatus(property);
@@ -410,7 +502,8 @@ function PropertyDetails({ rows, propertyId, sourceTable, onBack, onManage, onAl
   const media = [property.images, property.property_images, property.documents, property.qr_code_image_url].filter(Boolean);
   return <><div className="page-heading detail-page-heading"><div><button className="back-link" onClick={onBack}>← All Properties</button><div className="eyebrow">PROPERTY DETAILS</div><h1>{getTitle(property)}</h1><p>Record #{String(property.id)} · Submitted {formatDate(property.created_at)}</p></div><StatusBadge row={property} /></div>
     <div className="detail-type-row"><span className="type-pill">{getType(property)}</span><span className="type-pill">{property.source_table === 'properties' ? 'Residential properties' : 'Agricultural properties'}</span></div>
-    <section className="panel detail-panel"><h2>Available property information</h2><div className="detail-grid">{detailRows.map(([label, value]) => <div className="detail-item" key={label}><small>{label}</small><b>{Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value) : String(value)}</b></div>)}</div>
+    <section className="panel detail-panel"><div className="detail-panel-heading"><h2>Available property information</h2>{!editingInformation ? <button className="outline-button" type="button" onClick={startEditingInformation}><Pencil size={14} />Edit information</button> : <div className="detail-edit-actions"><button className="outline-button" type="button" disabled={editBusy} onClick={() => { setEditingInformation(false); setEditError(''); }}><X size={14} />Cancel</button><button className="primary-button" type="submit" form="property-information-form" disabled={editBusy}><Save size={14} />{editBusy ? 'Saving…' : 'Save changes'}</button></div>}</div>
+      {editingInformation ? <form id="property-information-form" className="property-edit-grid" onSubmit={event => void submitInformationEdit(event)}>{editFields.map(field => <label className={`property-edit-field ${field.type === 'textarea' ? 'property-edit-field-wide' : ''}`} key={field.key}><span>{field.label}{field.type === 'phone' ? ' (10 digits)' : ''}{property.source_table === 'properties' && field.key === 'total_area' ? ' (auto-calculated from length × width)' : ''}</span>{field.type === 'boolean' ? <select className="text-input" value={editValues[field.key] || ''} onChange={event => setEditValues(values => ({ ...values, [field.key]: event.target.value }))}><option value="">Not specified</option><option value="true">Yes</option><option value="false">No</option></select> : field.type === 'textarea' ? <textarea className="text-input" rows="3" value={editValues[field.key] || ''} onChange={event => setEditValues(values => ({ ...values, [field.key]: event.target.value }))} /> : <input className="text-input" type={field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined} inputMode={field.type === 'phone' ? 'numeric' : undefined} maxLength={field.type === 'phone' ? 12 : undefined} value={editValues[field.key] || ''} readOnly={property.source_table === 'properties' && field.key === 'total_area'} onChange={event => updateInformationField(field, event.target.value)} />}</label>)}{editError && <p className="error-message property-edit-error" role="alert"><AlertCircle size={16} />{editError}</p>}</form> : <div className="detail-grid">{detailRows.map(([label, value]) => <div className="detail-item" key={label}><small>{label}</small><b>{Array.isArray(value) || typeof value === 'object' ? JSON.stringify(value) : String(value)}</b></div>)}</div>}
       {property.description && <div className="description-block"><h3>Description</h3><p>{String(property.description)}</p></div>}
       {!!media.length && <div className="media-block"><h3>Available documents and media</h3><p>Existing property fields only. No inspection evidence is stored in the supplied schema.</p>{media.map((value, index) => <MediaValue key={index} value={value} />)}</div>}
     </section>
