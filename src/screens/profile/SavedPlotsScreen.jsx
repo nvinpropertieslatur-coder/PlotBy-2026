@@ -44,7 +44,24 @@ export default function SavedPlotsScreen({ navigation, route }) {
     setLoading(true);
     setError("");
     try {
-      setItems(await getFavouriteProperties());
+      const saved = await getFavouriteProperties();
+      // Saved references are device-local. Reconcile them with the source
+      // tables on every screen focus so deletes made while this device was
+      // offline cannot leave orphaned cards behind.
+      const reconciled = await Promise.all(saved.map(async (item) => {
+        const table = item.source_table || item.sourceTable || REGULAR_TABLE;
+        try {
+          const { property } = await getPropertyDetails(item.id, table);
+          return property ? { ...item, ...property, source_table: table } : null;
+        } catch {
+          // A transient read failure is not evidence that the property was
+          // deleted; retain the saved reference and let a later focus retry.
+          return item;
+        }
+      }));
+      const next = reconciled.filter(Boolean);
+      if (next.length !== saved.length) await replaceFavouriteProperties(next);
+      setItems(next);
     } catch (loadError) {
       setError(loadError?.message || "Unable to load saved properties.");
     } finally {

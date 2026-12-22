@@ -22,6 +22,7 @@ export const emptyPropertyFilters = {
   locality: '',
   facing: [],
   verification: 'all',
+  naLayout: 'all',
   rera: false,
   recentlyAdded: '',
   addedBy: '',
@@ -34,7 +35,9 @@ const categories = [
   ['price', 'Price'],
   ['area', 'Plot Size'],
   ['facing', 'Facing'],
+  ['naLayout', 'NA'],
   ['recentlyAdded', 'Recently Added'],
+  // Keep the section key compatible with the existing filter route key.
   ['AddedBy', 'Added By'],
   ['more', 'More'],
 ];
@@ -45,8 +48,9 @@ const categoryCount = (value, filters) => ({
   price: filters.minPrice || filters.maxPrice ? 1 : 0,
   area: filters.minArea || filters.maxArea ? 1 : 0,
   facing: filters.facing.length,
+  naLayout: filters.naLayout !== 'all' ? 1 : 0,
   recentlyAdded: filters.recentlyAdded ? 1 : 0,
-  propertyAddedBy: filters.propertyAddedBy ? 1 : 0,
+  AddedBy: filters.propertyAddedBy ? 1 : 0,
   more:
     (filters.verification !== 'all' ? 1 : 0) +
     (filters.rera ? 1 : 0),
@@ -59,6 +63,8 @@ const toggle = (list, value) =>
 
 const numberOrNull = value =>
   value.trim() === '' ? null : Number(value);
+
+const normalizeNaLayout = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const isVerifiedAvailablePlot = plot => {
   const verification = String(
@@ -93,6 +99,8 @@ const candidateMatches = (plot, filters) => {
   const ageDays = { '24h': 1, '7d': 7, '15d': 15, '30d': 30 }[filters.recentlyAdded];
   const createdAt = Date.parse(plot.createdAt || plot.created_at || '');
   const role = String(plot.contact_role || '').trim().toLowerCase();
+  const naLayout = normalizeNaLayout(plot.na_layout || plot.naLayout || plot.naType);
+  const requestedNaLayout = normalizeNaLayout(filters.naLayout);
 
   return (
     isVerifiedAvailablePlot(plot) &&
@@ -114,8 +122,9 @@ const candidateMatches = (plot, filters) => {
         ? plot.verified === true
         : plot.verified !== true)) &&
     (!filters.rera || plot.reraRegistered === true)
+    && (filters.naLayout === 'all' || naLayout === requestedNaLayout)
     && (!ageDays || (Number.isFinite(createdAt) && createdAt >= Date.now() - ageDays * 86400000))
-    && (!filters.propertyAddedBy || (filters.propertyAddedBy === 'agent' ? role === 'agent' : ['developer', 'builder'].includes(role)))
+    && (!filters.propertyAddedBy || (filters.propertyAddedBy === 'agent' ? role === 'agent' : filters.propertyAddedBy === 'developer' ? ['developer', 'builder'].includes(role) : role === 'owner'))
   );
 };
 
@@ -138,6 +147,7 @@ export default function PropertyFilterScreen({ navigation, route }) {
         ? applied.facing.filter(value => facingOptions.includes(value))
         : [],
       verification: applied.verification || 'all',
+      naLayout: applied.naLayout || 'all',
       rera: applied.rera === true,
       recentlyAdded: applied.recentlyAdded || '',
       propertyAddedBy: applied.propertyAddedBy || '',
@@ -157,6 +167,7 @@ export default function PropertyFilterScreen({ navigation, route }) {
       (filters.city || filters.locality ? 1 : 0) +
       (filters.facing.length ? 1 : 0) +
       (filters.verification !== 'all' ? 1 : 0) +
+      (filters.naLayout !== 'all' ? 1 : 0) +
       (filters.rera ? 1 : 0),
     [filters]
   );
@@ -356,6 +367,24 @@ export default function PropertyFilterScreen({ navigation, route }) {
         </View>
       </Section>
     ),
+    naLayout: (
+      <Section title="NA / Layout Status" subtitle="Match the status saved with the property">
+        {[
+          ['all', 'All'],
+          ['Final Layout Approved', 'Final Layout Approved'],
+          ['Gunthewari', 'Gunthewari'],
+          ['Without NA', 'Without NA'],
+        ].map(([value, label]) => (
+          <Chip
+            key={value}
+            single
+            label={label}
+            selected={filters.naLayout === value}
+            onPress={() => update('naLayout', value)}
+          />
+        ))}
+      </Section>
+    ),
     recentlyAdded: (
       <Section title="Recently Added" subtitle="Show listings created within this period">
         {[['24h', 'Last 24 Hours'], ['7d', 'Last 7 Days'], ['15d', 'Last 15 Days'], ['30d', 'Last 30 Days']].map(([value, label]) => (
@@ -363,14 +392,6 @@ export default function PropertyFilterScreen({ navigation, route }) {
         ))}
       </Section>
     ),
-    propertyAddedBy: (
-      <Section title="Property Added By" subtitle="Choose the listing source">
-        {[['agent', 'Agent'], ['builder', 'Builder']].map(([value, label]) => (
-          <Chip key={value} single label={label} selected={filters.propertyAddedBy === value} onPress={() => update('propertyAddedBy', filters.propertyAddedBy === value ? '' : value)} />
-        ))}
-      </Section>
-    ),
-
     more: (
       <Section title="More Filters">
         <AppText muted variant="caption">
@@ -403,6 +424,7 @@ export default function PropertyFilterScreen({ navigation, route }) {
       </Section>
     ),
   };
+  const categoryKey = String(category).toLowerCase().replace(/[^a-z]/g, '');
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
@@ -515,7 +537,13 @@ export default function PropertyFilterScreen({ navigation, route }) {
             contentContainerStyle={styles.panelContent}
             keyboardShouldPersistTaps="handled"
           >
-            {panels[category]}
+            {categoryKey === 'addedby' || categoryKey === 'propertyaddedby' ? (
+              <Section title="Added By" subtitle="Choose a contact role">
+                <Chip single label="Owner" selected={filters.propertyAddedBy === 'owner'} onPress={() => update('propertyAddedBy', filters.propertyAddedBy === 'owner' ? '' : 'owner')} />
+                <Chip single label="Developer" selected={filters.propertyAddedBy === 'developer'} onPress={() => update('propertyAddedBy', filters.propertyAddedBy === 'developer' ? '' : 'developer')} />
+                <Chip single label="Agent" selected={filters.propertyAddedBy === 'agent'} onPress={() => update('propertyAddedBy', filters.propertyAddedBy === 'agent' ? '' : 'agent')} />
+              </Section>
+            ) : panels[category]}
             {!!error && <AppText style={styles.error}>{error}</AppText>}
           </ScrollView>
         </Animated.View>

@@ -30,6 +30,7 @@ export function useCityPlots(cityId, options = {}) {
   const serverPlotFilters = options?.plotFilters || EMPTY_FILTERS;
   const serverAgricultureFilters = options?.agricultureFilters || EMPTY_FILTERS;
   const serverSort = options?.sort || 'recommended';
+  const disableMarkerRpc = options?.disableMarkerRpc === true;
   const load = useCallback(async () => {
     const request = ++generation.current;
     setResults(current => ({ ...current, plots: [] })); setLoading(true); setError('');
@@ -62,7 +63,7 @@ export function useCityPlots(cityId, options = {}) {
       }
       const rows = await getProperties();
       const markerFilters = markerCategory === 'agriculture' ? serverAgricultureFilters : serverPlotFilters;
-      const markerResult = await getPropertyMarkers({ agriculture: markerCategory === 'agriculture', filters: markerFilters, sort: serverSort }).catch(reason => {
+      const markerResult = disableMarkerRpc ? null : await getPropertyMarkers({ agriculture: markerCategory === 'agriculture', filters: markerFilters, sort: serverSort }).catch(reason => {
         console.warn('[Properties] Marker RPC unavailable; using legacy listing markers:', reason?.message || reason);
         return null;
       });
@@ -87,7 +88,7 @@ export function useCityPlots(cityId, options = {}) {
       console.error('[Properties] Map/List refresh failed:', reason instanceof Error ? reason.message : reason);
       if (request === generation.current) { setResults({ plots: [], agriculture: [] }); setError(reason instanceof Error ? reason.message : 'Unable to load properties'); }
     } finally { if (request === generation.current) setLoading(false); }
-  }, [cityId, serverEnabled, serverCategory, serverPage, serverPlotFilters, serverAgricultureFilters, serverSort]);
+  }, [cityId, serverEnabled, serverCategory, serverPage, serverPlotFilters, serverAgricultureFilters, serverSort, disableMarkerRpc]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
     const unsubscribe = subscribeToPropertyChanges(event => {

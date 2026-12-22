@@ -49,6 +49,7 @@ type PropertyFilters = {
   locality: string;
   facing: string[];
   verification: 'all' | 'verified' | 'unverified';
+  naLayout: string;
   rera: boolean;
   recentlyAdded: string;
   propertyAddedBy: string;
@@ -65,6 +66,7 @@ const EMPTY_FILTERS: PropertyFilters = {
   locality: '',
   facing: [],
   verification: 'all',
+  naLayout: 'all',
   rera: false,
   recentlyAdded: '',
   propertyAddedBy: '',
@@ -84,6 +86,9 @@ const DEFAULT_CITY: MaharashtraCity = {
 
 const numericFilter = (value: string) =>
   value.trim() ? Number(value) : undefined;
+
+const normalizeNaLayout = (value: unknown) =>
+  String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function matchesFilters(plot: any, filters: PropertyFilters) {
   const price = plot.finalAmount ?? plot.areaSqft * plot.ratePerSqft;
@@ -107,6 +112,8 @@ function matchesFilters(plot: any, filters: PropertyFilters) {
 
   const createdAt = Date.parse(plot.createdAt || plot.created_at || '');
   const role = String(plot.contact_role || '').trim().toLowerCase();
+  const naLayout = normalizeNaLayout(plot.na_layout || plot.naLayout || plot.naType);
+  const requestedNaLayout = normalizeNaLayout(filters.naLayout);
 
   return (
     (minPrice == null || price >= minPrice) &&
@@ -130,13 +137,16 @@ function matchesFilters(plot: any, filters: PropertyFilters) {
         ? plot.verified === true
         : plot.verified !== true)) &&
     (!filters.rera || plot.reraRegistered === true) &&
+    (filters.naLayout === 'all' || naLayout === requestedNaLayout) &&
     (!ageDays ||
       (Number.isFinite(createdAt) &&
         createdAt >= Date.now() - ageDays * 86400000)) &&
     (!filters.propertyAddedBy ||
       (filters.propertyAddedBy === 'agent'
         ? role === 'agent'
-        : ['developer', 'builder'].includes(role)))
+        : filters.propertyAddedBy === 'developer'
+          ? ['developer', 'builder'].includes(role)
+          : role === 'owner'))
   );
 }
 
@@ -207,6 +217,7 @@ function countActiveFilters(filters: PropertyFilters) {
     (filters.city || filters.locality ? 1 : 0) +
     (filters.facing.length ? 1 : 0) +
     (filters.verification === 'all' ? 0 : 1) +
+    (filters.naLayout === 'all' ? 0 : 1) +
     (filters.rera ? 1 : 0) +
     (filters.recentlyAdded ? 1 : 0) +
     (filters.propertyAddedBy ? 1 : 0)
@@ -296,7 +307,10 @@ export default function PropertyScreen() {
     () => ({
       // Load the complete active feed for list mode so client-side
       // filtering happens before pagination.
-      enabled: viewMode === 'map',
+      // The current server RPC does not accept na_layout. For an NA choice,
+      // load the property rows directly and filter their saved database field.
+      enabled: viewMode === 'map' && filters.naLayout === 'all' && !filters.propertyAddedBy,
+      disableMarkerRpc: filters.naLayout !== 'all' || !!filters.propertyAddedBy,
       category: agricultureSelected ? 'agriculture' : 'plots',
       page: effectivePage - 1,
       plotFilters: locationAwarePlotFilters,
@@ -310,6 +324,7 @@ export default function PropertyScreen() {
       locationAwareAgricultureFilters,
       locationAwarePlotFilters,
       viewMode,
+      filters.naLayout,
     ]
   );
 
@@ -325,7 +340,7 @@ export default function PropertyScreen() {
   const agricultureRecords: readonly PropertyRecord[] = agriculture;
 
   const serverMode =
-    SERVER_PAGINATION_RPC_ENABLED && viewMode === 'map';
+    SERVER_PAGINATION_RPC_ENABLED && serverOptions.enabled;
 
   const matchingPlots = useMemo(() => {
     if (serverMode) {
@@ -831,14 +846,8 @@ export default function PropertyScreen() {
           !loading &&
           !error &&
           matchingPlots.length === 0 && (
-            <View style={styles.empty}>
-              <AppText variant="title">
-                No properties found
-              </AppText>
-
-              <AppText muted>
-                Try changing or resetting your filters.
-              </AppText>
+            <View >
+              
 
               {activeFilterCount > 0 && (
                 <Pressable

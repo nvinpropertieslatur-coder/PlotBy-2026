@@ -624,6 +624,7 @@ export default function AddPropertyScreen() {
         longitude: Number(location.longitude),
         agent_full_name: contact.fullName || null,
         agent_contact_number: contact.contact || null,
+        contact_role: contact.role || "Owner",
         maha_rera_registered: contact.hasQR === "yes",
         qr_code_number: contact.qrNumber || null,
         qr_code_image_url: contact.qrImage || null,

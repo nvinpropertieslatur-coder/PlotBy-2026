@@ -28,6 +28,7 @@ export function propertyToPlot(record: PropertyRecord, options?: { allowMissingC
  contactNumber: text(record.agent_contact_number) || text(record.contact_number), description: text(record.description),
  verified: verificationStatus === 'verified' || verificationStatus === 'approved', verificationStatus,
  reraRegistered: record.maha_rera_registered === true,
+ naType: text(record.na_layout),
  propertyType: text(record.property_type) || text(record.type) || 'Property',
  landDetails: record.land_details && typeof record.land_details === 'object' ? record.land_details as Record<string, unknown> : undefined,
  status: ['active', 'sold', 'sold_out', 'archived', 'inactive', 'draft'].includes(listingStatus) ? listingStatus as Plot['status'] : undefined };

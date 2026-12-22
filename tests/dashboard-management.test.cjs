@@ -171,9 +171,37 @@ test('management service updates only supported table fields and fails closed wi
 
     await service.manageDashboardProperty({ id: 'plot-1', sourceTable: 'properties', action: 'delete' });
     assert.equal(records.properties.length, 0);
+    await service.manageDashboardProperty({ id: 'agri-1', sourceTable: 'agricultural_properties', action: 'delete' });
+    assert.equal(records.agricultural_properties.some(row => row.id === 'agri-1'), false);
 
     service.adminClient = null;
     await assert.rejects(service.manageDashboardProperty({ id: 'agri-1', sourceTable: 'agricultural_properties', action: 'verify', checklist: checked, verifiedBy: 'Agent' }), { status: 503 });
+  } finally {
+    service.initClients = originalInit;
+    service.adminClient = originalAdmin;
+  }
+});
+
+test('dashboard deletion reports database errors and does not claim deletion', async () => {
+  const originalInit = service.initClients;
+  const originalAdmin = service.adminClient;
+  service.initClients = () => {};
+  service.adminClient = {
+    from() {
+      const query = {
+        delete() { return query; },
+        eq() { return query; },
+        select() { return query; },
+        async maybeSingle() { return { data: null, error: { message: 'simulated delete failure' } }; },
+      };
+      return query;
+    },
+  };
+  try {
+    await assert.rejects(
+      service.manageDashboardProperty({ id: 'plot-1', sourceTable: 'properties', action: 'delete' }),
+      error => error.status === 502 && /simulated delete failure/.test(error.message),
+    );
   } finally {
     service.initClients = originalInit;
     service.adminClient = originalAdmin;
