@@ -5,7 +5,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import {
   ArrowRight,
   Bookmark,
@@ -30,15 +30,19 @@ import {
   isFavouriteProperty,
   toggleFavouriteProperty,
 } from "@/src/services/favouritePropertyStore";
+import { Alert } from "@/src/components/modals/themedAlert";
 
 export const PropertyListCard = memo(function PropertyListCard({
   plot,
   onPress,
+  onSavedChange,
 }: {
   plot: Plot;
   onPress: (id: string) => void;
+  onSavedChange?: (saved: boolean) => void;
 }) {
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const price = plot.finalAmount ?? plot.areaSqft * plot.ratePerSqft;
   const priceLabel =
     plot.propertyType === "agriculturalLand"
@@ -55,20 +59,39 @@ export const PropertyListCard = memo(function PropertyListCard({
       active = false;
     };
   }, [plot]);
-  const toggleSaved = async () => {
+  const performToggleSaved = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       const next = await toggleFavouriteProperty(plot);
       setSaved(next);
+      onSavedChange?.(next);
     } catch (error) {
       Alert.alert(
         "Unable to update saved properties",
         error instanceof Error ? error.message : "Please try again.",
       );
+    } finally {
+      setSaving(false);
     }
+  };
+  const toggleSaved = () => {
+    if (saving) return;
+    if (!saved) {
+      void performToggleSaved();
+      return;
+    }
+    Alert.alert("Are you sure?", "Are you sure you want to unsave this property?", [
+      { text: "No", style: "cancel" },
+      { text: "Yes", onPress: () => { void performToggleSaved(); } },
+    ]);
   };
   if (plot.propertyType === "agriculturalLand") {
     return (
       <View style={styles.card}>
+        <Pressable accessibilityRole="button" accessibilityLabel={saved ? "Remove property from saved properties" : "Save property"} onPress={toggleSaved} disabled={saving} style={styles.bookmarkButton} hitSlop={8}>
+          {saved ? <HeartIcon size={20} color={colors.primary} fill={colors.primary} /> : <Heart size={20} color={colors.primary} />}
+        </Pressable>
         <View style={styles.row}>
           <AppText style={styles.badge}>{plot.propertyType}</AppText>
           <AppText style={styles.price}>{priceLabel}</AppText>
@@ -132,7 +155,8 @@ export const PropertyListCard = memo(function PropertyListCard({
         accessibilityLabel={
           saved ? "Remove property from saved properties" : "Save property"
         }
-        onPress={() => void toggleSaved()}
+        onPress={toggleSaved}
+        disabled={saving}
         style={styles.bookmarkButton}
         hitSlop={8}
       >
@@ -189,11 +213,15 @@ export function PropertyList({
   onPressPlot,
   headerHeight,
   footer,
+  emptyTitle = 'No properties found.',
+  emptyMessage,
 }: {
   plots: readonly Plot[];
   onPressPlot: (id: string) => void;
   headerHeight: number;
   footer?: ReactElement;
+  emptyTitle?: string;
+  emptyMessage?: string;
 }) {
   const renderItem = useCallback(
     ({ item }: { item: Plot }) => (
@@ -217,7 +245,7 @@ export function PropertyList({
       removeClippedSubviews
  
       ListFooterComponent={footer}
-      ListEmptyComponent={<AppText muted>No properties found.</AppText>}
+      ListEmptyComponent={<View style={styles.emptyState}><AppText variant="title">{emptyTitle}</AppText>{emptyMessage ? <AppText muted>{emptyMessage}</AppText> : null}</View>}
     />
   );
 }
@@ -227,6 +255,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xxxl * 3,
     gap: spacing.md,
+  },
+  emptyState: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.lg,
   },
   heading: { gap: spacing.xs, marginBottom: spacing.sm },
   card: {

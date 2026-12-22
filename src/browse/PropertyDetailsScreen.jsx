@@ -65,6 +65,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         agriculture_details: incomingPlot.agriculture_details,
         social_media_link: incomingPlot.social_media_link,
         maha_rera_registered: incomingPlot.maha_rera_registered,
+        maha_rera_registration_number: incomingPlot.maha_rera_registration_number,
+        na_layout: incomingPlot.na_layout,
+        sanctioned_under: incomingPlot.sanctioned_under,
         qr_code_number: incomingPlot.qr_code_number,
         source_table: incomingPlot.sourceTable || incomingPlot.source_table || route.params?.sourceTable,
       };
@@ -187,7 +190,6 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         <View style={styles.topBar}>
           <Pressable onPress={() => navigation.goBack()} style={styles.iconButton} accessibilityLabel="Back">
              <MaterialCommunityIcons name='keyboard-backspace' size={32} color={colors.primary} />
-            
           </Pressable>
           <View style={{backgroundColor:'#7CFF3D', padding : 10 , borderRadius:20 }}>
             <AppText variant="title" style={{color:'black', fontWeight:500}}> {record.length} ft X {record.width} ft</AppText> 
@@ -249,6 +251,9 @@ export default function PropertyDetailsScreen({ route, navigation }) {
             </Section>
             <Section title="Additional information">
               <Detail label="RERA registered" value={record.maha_rera_registered == null ? null : record.maha_rera_registered ? 'Yes' : 'No'} />
+              <Detail label="NA Layout" value={record.na_layout} />
+              <Detail label="Sanctioned under" value={record.sanctioned_under} />
+              <Detail label="MahaRERA registration number" value={record.maha_rera_registration_number} />
               <Detail label="Agent / owner" value={record.contact_name || record.agent_full_name} />
               <Detail label="Contact" value={record.contact_number || record.agent_contact_number} />
               {record.description && <AppText style={styles.description}>{record.description}</AppText>}

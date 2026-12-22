@@ -21,6 +21,7 @@ export default function PropertyDetailsStep({
   onChange,
 }) {
   const [showTotalRate, setShowTotalRate] = useState(false);
+  const [showNaLayout, setShowNaLayout] = useState(false);
 
   // UPDATE PROPERTY DATA
   const update = (key, value) => {
@@ -692,6 +693,60 @@ export default function PropertyDetailsStep({
           <Ionicons name="cash-outline" size={24} color="#8CFF32" />
         )}
       </TouchableOpacity>
+
+      <Text style={styles.label}>NA Layout</Text>
+      <View style={styles.naLayoutDropdownWrap}>
+      <TouchableOpacity
+        style={styles.dropdown}
+        onPress={() => setShowNaLayout((current) => !current)}
+        activeOpacity={0.8}
+      >
+        <Text style={[styles.dropdownText, !data.naLayout && styles.dropdownPlaceholder]}>
+          {data.naLayout || "Select NA Layout"}
+        </Text>
+        <Ionicons name={showNaLayout ? "chevron-up" : "chevron-down"} size={20} color="#7CFF3D" />
+      </TouchableOpacity>
+      {showNaLayout && (
+        <View style={styles.naLayoutOptions}>
+          {["Final Layout Approved", "Gunthewari", "Without NA"].map((option) => (
+            <TouchableOpacity
+              key={option}
+              onPress={() => {
+                update("naLayout", option);
+                setShowNaLayout(false);
+              }}
+              style={[styles.naLayoutOption, data.naLayout === option && styles.naLayoutOptionSelected]}
+            >
+              <Text style={styles.naLayoutOptionText}>{option}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+      </View>
+
+      <Text style={styles.label}>Sanctioned Under</Text>
+      <View style={styles.inputWithIcon}>
+        <Ionicons name="document-text-outline" size={20} color="#8CFF32" />
+        <TextInput
+          style={styles.iconInput}
+          placeholder="Enter sanctioning authority or scheme"
+          placeholderTextColor="#666"
+          value={data.sanctionedUnder || ""}
+          onChangeText={(text) => update("sanctionedUnder", text)}
+        />
+      </View>
+
+      <Text style={styles.label}>MahaRERA Registered</Text>
+      <View style={styles.inputWithIcon}>
+        <Ionicons name="card-outline" size={20} color="#8CFF32" />
+        <TextInput
+          style={styles.iconInput}
+          placeholder="Enter MahaRERA registration number"
+          placeholderTextColor="#666"
+          value={data.mahaReraRegistrationNumber || ""}
+          onChangeText={(text) => update("mahaReraRegistrationNumber", text)}
+        />
+      </View>
 
       <Text style={styles.label}>Facing*</Text>
 

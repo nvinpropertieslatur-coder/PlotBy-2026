@@ -17,6 +17,7 @@ import PropertyFilterScreen from '../screens/property/PropertyFilterScreen';
 import EnquiryListScreen from '../screens/profile/EnquiryListScreen';
 import EnquiryFormScreen from '../screens/profile/EnquiryFormScreen';
 import EnquiryDetailsScreen from '../screens/profile/EnquiryDetailsScreen';
+import SearchScreen from '../screens/property/SearchScreen';
 import { RequirePropertyAccess } from '../components/RequirePropertyAccess';
 const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
@@ -37,5 +38,6 @@ export default function AppNavigator() {
  <Stack.Screen name="CreateEnquiry" component={EnquiryFormScreen} />
  <Stack.Screen name="EditEnquiry" component={EnquiryFormScreen} />
  <Stack.Screen name="EnquiryDetails" component={EnquiryDetailsScreen} />
+ <Stack.Screen name="SearchPage" component={SearchScreen} />
  </Stack.Navigator>;
 }

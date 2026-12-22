@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, useRoute,  } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -53,6 +52,7 @@ type PropertyFilters = {
   rera: boolean;
   recentlyAdded: string;
   propertyAddedBy: string;
+  query: string;
 };
 
 const EMPTY_FILTERS: PropertyFilters = {
@@ -68,6 +68,7 @@ const EMPTY_FILTERS: PropertyFilters = {
   rera: false,
   recentlyAdded: '',
   propertyAddedBy: '',
+  query: '',
 };
 
 const PAGE_SIZE = 10;
@@ -88,7 +89,7 @@ function matchesFilters(plot: any, filters: PropertyFilters) {
   const price = plot.finalAmount ?? plot.areaSqft * plot.ratePerSqft;
 
   const haystack =
-    `${plot.town || ''} ${plot.locality || ''} ${plot.address || ''}`.toLowerCase();
+    `${plot.title || ''} ${plot.propertyType || ''} ${plot.town || ''} ${plot.locality || ''} ${plot.address || ''} ${plot.pincode || ''} ${plot.length || ''} ${plot.width || ''} ${plot.areaSqft || ''} ${(plot.facing || []).join(' ')} ${plot.land_type || ''} ${plot.landType || ''}`.toLowerCase();
 
   const minPrice = numericFilter(filters.minPrice);
   const maxPrice = numericFilter(filters.maxPrice);
@@ -117,6 +118,7 @@ function matchesFilters(plot: any, filters: PropertyFilters) {
         filters.city.trim().toLowerCase()) &&
     (!filters.locality.trim() ||
       haystack.includes(filters.locality.trim().toLowerCase())) &&
+    (!filters.query.trim() || haystack.includes(filters.query.trim().toLowerCase())) &&
     (!filters.facing.length ||
       filters.facing.some((value) =>
         (plot.facing || []).some((entry: string) =>
@@ -136,6 +138,15 @@ function matchesFilters(plot: any, filters: PropertyFilters) {
         ? role === 'agent'
         : ['developer', 'builder'].includes(role)))
   );
+}
+
+function matchesSearchText(record: any, query: string) {
+  if (!query.trim()) return true;
+  const details = record?.agriculture_details && typeof record.agriculture_details === 'object'
+    ? JSON.stringify(record.agriculture_details)
+    : '';
+  const haystack = `${record?.title || ''} ${record?.property_type || ''} ${record?.city || ''} ${record?.state || ''} ${record?.town || ''} ${record?.address || ''} ${record?.pincode || ''} ${record?.length || ''} ${record?.width || ''} ${record?.total_area || ''} ${record?.area_unit || ''} ${record?.facing || ''} ${record?.land_type || ''} ${details}`.toLowerCase();
+  return haystack.includes(query.trim().toLowerCase());
 }
 
 function isVerifiedAvailablePlot(plot: any) {
@@ -209,6 +220,8 @@ export default function PropertyScreen() {
   const route = useRoute();
 
   const [city, setCity] = useState<MaharashtraCity>();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [category, setCategory] = useState<'plots' | 'agriculture'>('plots');
 
   const [agricultureFilters, setAgricultureFilters] =
@@ -219,6 +232,11 @@ export default function PropertyScreen() {
     useState<Plot | null>(null);
 
   const agricultureSelected = category === 'agriculture';
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const [selectedPlotId, setSelectedPlotId] = useState<string>();
 
@@ -249,8 +267,8 @@ export default function PropertyScreen() {
   )?.filters;
 
   const filters = useMemo(
-    () => ({ ...EMPTY_FILTERS, ...appliedPlotFilters }),
-    [appliedPlotFilters]
+    () => ({ ...EMPTY_FILTERS, ...appliedPlotFilters, query: debouncedSearchQuery }),
+    [appliedPlotFilters, debouncedSearchQuery]
   );
 
   const locationAwarePlotFilters = useMemo(
@@ -259,8 +277,8 @@ export default function PropertyScreen() {
   );
 
   const locationAwareAgricultureFilters = useMemo(
-    () => ({ ...agricultureFilters, city: activeCity.name }),
-    [activeCity.name, agricultureFilters]
+    () => ({ ...agricultureFilters, city: activeCity.name, query: debouncedSearchQuery }),
+    [activeCity.name, agricultureFilters, debouncedSearchQuery]
   );
 
   const filterKey = JSON.stringify([
@@ -331,7 +349,8 @@ export default function PropertyScreen() {
 
     return agricultureRecords
       .filter((record) =>
-        matchesAgriculture(record, locationAwareAgricultureFilters)
+        matchesAgriculture(record, locationAwareAgricultureFilters) &&
+        matchesSearchText(record, debouncedSearchQuery)
       )
       .map((record) =>
         propertyToPlot(record, { allowMissingCoordinates: true })
@@ -642,6 +661,8 @@ export default function PropertyScreen() {
               onPressPlot={openPlot}
               headerHeight={headerHeight}
               footer={pagination}
+              emptyTitle={filters.query ? 'No Results Found' : 'No properties found.'}
+              emptyMessage={filters.query ? "We couldn't find any properties matching your search. Try another location or property name." : undefined}
             />
           </View>
         )}
@@ -688,7 +709,7 @@ export default function PropertyScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Search properties"
-              onPress={() => (navigation as any).navigate('MainTabs', { screen: 'Search' })}
+              onPress={() => (navigation as any).navigate('SearchPage')}
               style={styles.searchWrapper}
             >
               <View pointerEvents="none">
@@ -979,12 +1000,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   headerContainer: {
-    zIndex: 2,
     position: 'absolute',
-    top: spacing.lg,
+    top: 0,
+    paddingTop:0,
+    marginTop:0,
     left: spacing.lg,
     right: spacing.lg,
-    gap: 6,
+    gap: 15,
   },
   agricultureEmpty: {
     ...StyleSheet.absoluteFill,
@@ -997,10 +1019,10 @@ const styles = StyleSheet.create({
   },
   category: {
     paddingHorizontal: 12,
-    minHeight: 44,
+    minHeight: 38,
     justifyContent: 'center',
     backgroundColor: colors.background,
-    borderRadius: 22,
+    borderRadius: 17,
     borderColor: colors.border,
     borderWidth: 1,
   },
@@ -1012,8 +1034,7 @@ const styles = StyleSheet.create({
   },
   header: {
     gap: spacing.xs,
-    padding: spacing.xs,
-    borderRadius: 18,
+    borderRadius: 0,
     backgroundColor: colors.background,
     borderWidth: 0,
   },
@@ -1022,7 +1043,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 42,
-    minWidth: 0,
+    minWidth: 90,
+    marginTop: 5
   },
   locationSelector: {
     flex: 1,
@@ -1039,9 +1061,11 @@ const styles = StyleSheet.create({
   },
   filter: {
     position: 'relative',
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 35,
+    height: 35,
+    borderWidth: 0.5,
+    borderColor:'white',
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.xs,

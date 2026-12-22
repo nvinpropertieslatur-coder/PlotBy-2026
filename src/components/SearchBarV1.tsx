@@ -17,6 +17,7 @@ const SearchBarV1 = ({
   placeholder = 'Search properties or location...',
   onFilterPress,
   showFilter = true,
+  autoFocus = false,
 }) => {
   return (
     <View style={styles.container}>
@@ -35,6 +36,7 @@ const SearchBarV1 = ({
           placeholderTextColor={colorsV1.textMuted}
           style={styles.input}
           selectionColor={colorsV1.primaryColor}
+          autoFocus={autoFocus}
         />
 
         {/* CLEAR BUTTON */}

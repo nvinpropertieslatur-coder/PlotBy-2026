@@ -576,6 +576,48 @@ ft: {
     paddingTop: 12,
     backgroundColor: "#000",
   },
+
+  naLayoutOptions: {
+    position: "absolute",
+    top: 53,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    backgroundColor: "#151515",
+    borderWidth: 1,
+    borderColor: "#333",
+    borderRadius: 10,
+    overflow: "hidden",
+  },
+
+  naLayoutDropdownWrap: {
+    position: "relative",
+    zIndex: 20,
+    marginBottom: 14,
+  },
+
+  dropdownPlaceholder: {
+    color: "#666",
+  },
+
+  naLayoutOption: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    minHeight: 48,
+    borderBottomWidth: 1,
+    borderBottomColor: "#2A2A2A",
+    backgroundColor: "#151515",
+  },
+
+  naLayoutOptionSelected: {
+    borderColor: "#8CFF32",
+    backgroundColor: "#26351C",
+  },
+
+  naLayoutOptionText: {
+    color: "#fff",
+    fontSize: 14,
+  },
 });
 
 export default styles;
