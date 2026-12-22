@@ -24,7 +24,7 @@ export default function AppNavigator() {
  return <Stack.Navigator initialRouteName="MainTabs" screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
  <Stack.Screen name="MainTabs" component={MainTabs} />
  <Stack.Screen name="Offers" component={OffersScreen} />
- <Stack.Screen name="EditProfile">{({ navigation }) => <ProfileScreen onSignIn={() => navigation.navigate('SignIn', { returnTo: 'EditProfile' })} onBack={() => navigation.goBack()} />}</Stack.Screen>
+ <Stack.Screen name="EditProfile">{({ navigation }) => <ProfileScreen navigation={navigation} onSignIn={() => navigation.navigate('SignIn', { returnTo: 'EditProfile' })} />}</Stack.Screen>
  <Stack.Screen name="Subscription" component={SubscriptionScreen} />
  <Stack.Screen name="OrderSummary" component={OrderSummaryScreen} />
  <Stack.Screen name="Payment" component={PaymentScreen} />

@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Camera, CalendarDays, UserRound } from 'lucide-react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -29,7 +30,6 @@ import typographyV1 from '../../theme/typography.v1';
 
 import GlassCardV1 from '../../components/GlassCardV1';
 import ButtonV1 from '../../components/ButtonV1';
-import ScreenHeaderV1 from '../../components/ScreenHeaderV1';
 
 
 
@@ -61,7 +61,7 @@ function pickerDate(key) {
 }
 
 const ProfileScreen = ({
-  onBack,
+  navigation,
 }) => {
 
   /* =====================================================
@@ -324,10 +324,21 @@ const closeSuccess = () => {
             HEADER
             ================================================= */}
 
-        <ScreenHeaderV1
-          title="Edit Profile"
-          onBack={onBack}
-        />
+        <View style={styles.editProfileHeader}>
+          <Pressable
+            onPress={() => navigation.goBack()}
+            style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+            accessibilityLabel="Back"
+            accessibilityRole="button"
+          >
+            <MaterialCommunityIcons
+              name="keyboard-backspace"
+              size={32}
+              color={colorsV1.primaryColor}
+            />
+          </Pressable>
+          <Text style={styles.editProfileTitle}>Edit Profile</Text>
+        </View>
 
         {/* =================================================
             PROFILE HERO
@@ -625,6 +636,33 @@ const styles = StyleSheet.create({
       colorsV1.backgroundColor,
   },
 
+  editProfileHeader: {
+    width: '100%',
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+
+  iconButton: {
+    width: 42,
+    height: 42,
+    marginRight: 10,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colorsV1.cardBackground,
+    borderWidth: 1,
+    borderColor: colorsV1.borderColor,
+  },
+
+  editProfileTitle: {
+    flex: 1,
+    color: colorsV1.textPrimary,
+    ...typographyV1.h1,
+    fontSize: 24,
+    fontWeight: '700',
+  },
+
     successOverlay: {
       position: 'absolute',
       top: 0,
@@ -779,19 +817,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
 
-  profileGlow: {
-    position: 'absolute',
-
-    width: 220,
-    height: 170,
-
-    top: -20,
-
-    borderRadius: 110,
-
-    backgroundColor:
-      'rgba(124,255,61,0.08)',
-  },
 
 
   /* =====================================================
