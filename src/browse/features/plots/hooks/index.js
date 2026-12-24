@@ -33,7 +33,8 @@ export function useCityPlots(cityId, options = {}) {
   const disableMarkerRpc = options?.disableMarkerRpc === true;
   const load = useCallback(async () => {
     const request = ++generation.current;
-    setResults(current => ({ ...current, plots: [] })); setLoading(true); setError('');
+    const activeResultKey = serverCategory === 'agriculture' ? 'agriculture' : 'plots';
+    setResults(current => ({ ...current, [activeResultKey]: [] })); setLoading(true); setError('');
     const markerCategory = serverCategory === 'agriculture' ? 'agriculture' : 'plots';
     setServerMeta(current => ({ ...current, markers: { ...current.markers, [markerCategory]: [] }, markerReady: { ...current.markerReady, [markerCategory]: false } }));
     try {

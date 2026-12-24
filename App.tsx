@@ -6,6 +6,7 @@ import { ThemedAlertHost } from './src/components/modals/themedAlert';
 import { useEffect } from 'react';
 import { AppState, Platform } from 'react-native';
 import { supabase } from './src/lib/supabase';
+import ConnectivityGate from './src/components/ConnectivityGate';
 
 const navigationRef = createNavigationContainerRef();
 export default function App() {
@@ -22,5 +23,5 @@ export default function App() {
   });
   return () => { subscription.remove(); supabase.auth.stopAutoRefresh(); };
  }, []);
- return <SafeAreaProvider><NavigationContainer ref={navigationRef}><AppNavigator /><ProfileCompletionPrompt navigationRef={navigationRef} /></NavigationContainer><ThemedAlertHost /></SafeAreaProvider>;
+ return <SafeAreaProvider><ConnectivityGate><NavigationContainer ref={navigationRef}><AppNavigator /><ProfileCompletionPrompt navigationRef={navigationRef} /></NavigationContainer><ThemedAlertHost /></ConnectivityGate></SafeAreaProvider>;
 }

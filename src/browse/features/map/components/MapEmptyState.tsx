@@ -6,7 +6,7 @@ import { StyleSheet, View } from 'react-native';
 export function MapEmptyState() {
   return <View style={styles.card}>
     <MapPinOff size={22} color="#8CFF32" />
-    <AppText style={styles.title}>No Plots Available</AppText>
+    <AppText style={styles.title}>No verified properties found</AppText>
     <AppText muted style={styles.message}>No properties found in this area. Try changing your filters or location.</AppText>
   </View>;
 }

@@ -81,39 +81,123 @@ export const PropertyListCard = memo(function PropertyListCard({
       void performToggleSaved();
       return;
     }
-    Alert.alert("Are you sure?", "Are you sure you want to unsave this property?", [
-      { text: "No", style: "cancel" },
-      { text: "Yes", onPress: () => { void performToggleSaved(); } },
-    ]);
+    Alert.alert(
+      "Are you sure?",
+      "Are you sure you want to unsave this property?",
+      [
+        { text: "No", style: "cancel" },
+        {
+          text: "Yes",
+          onPress: () => {
+            void performToggleSaved();
+          },
+        },
+      ],
+    );
   };
   if (plot.propertyType === "agriculturalLand") {
+    const agriculture = plot as Plot & {
+      title?: string;
+      total_area?: number | string;
+      area_unit?: string;
+      rate_per_unit?: number | string;
+      total_amount?: number | string;
+      land_type?: string;
+      road_access?: string;
+      water_sources?: unknown;
+    };
+    const areaValue = agriculture.total_area ?? plot.areaSqft;
+    const areaUnit = agriculture.area_unit || "acre";
+    const rateValue = agriculture.rate_per_unit;
+    const waterSource = Array.isArray(agriculture.water_sources)
+      ? agriculture.water_sources
+          .map((source: any) => source?.type || source)
+          .filter(Boolean)
+          .join(", ")
+      : typeof agriculture.water_sources === "string"
+        ? agriculture.water_sources
+        : "";
     return (
       <View style={styles.card}>
-        <Pressable accessibilityRole="button" accessibilityLabel={saved ? "Remove property from saved properties" : "Save property"} onPress={toggleSaved} disabled={saving} style={styles.bookmarkButton} hitSlop={8}>
-          {saved ? <HeartIcon size={20} color={colors.primary} fill={colors.primary} /> : <Heart size={20} color={colors.primary} />}
-        </Pressable>
-        <View style={styles.row}>
-          <AppText style={styles.badge}>{plot.propertyType}</AppText>
-          <AppText style={styles.price}>{priceLabel}</AppText>
-        </View>
-        <AppText variant="title" numberOfLines={1}>
-          {plot.propertyType}
-        </AppText>
-        <AppText muted numberOfLines={1}>
-          {plot.locality || plot.address || "Locality not provided"}
-        </AppText>
-        <AppText variant="caption" muted>
-          {formatPlotArea(plot.areaSqft)} ·{" "}
-          {formatRatePerSqft(plot.ratePerSqft)}
-        </AppText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="View Plot"
-          onPress={() => onPress(plot.id)}
-          style={styles.viewButton}
+          accessibilityLabel={
+            saved ? "Remove property from saved properties" : "Save property"
+          }
+          onPress={toggleSaved}
+          disabled={saving}
+          style={styles.bookmarkButton}
+          hitSlop={8}
         >
-          <AppText style={styles.viewButtonText}>View Plot</AppText>
+          {saved ? (
+            <HeartIcon size={20} color={colors.primary} fill={colors.primary} />
+          ) : (
+            <Heart size={20} color={colors.primary} />
+          )}
         </Pressable>
+        <AppText style={{fontWeight:600}} numberOfLines={1}>
+          {agriculture.title || "Agricultural property"}
+        </AppText>
+        <AppText style={{fontWeight:600}} numberOfLines={1}>
+          {areaValue != null
+            ? `${Number(areaValue).toLocaleString("en-IN")} ${areaUnit}`
+            : "Area unavailable"}
+        </AppText>
+        <View style={styles.addressRow}>
+          <MapPin size={14} color={colors.primary} />
+          <AppText style={styles.detailText} numberOfLines={2}>
+            Address:{" "}
+            {[plot.address, plot.town].filter(Boolean).join(", ") ||
+              "Address unavailable"}
+          </AppText>
+        </View>
+        {!!agriculture.land_type && (
+          <View style={styles.detailRow}>
+            <Compass size={14} color={colors.primary} />
+            <AppText style={styles.detailText}>
+              Land Type: {agriculture.land_type}
+            </AppText>
+          </View>
+        )}
+        {!!agriculture.road_access && (
+          <View style={styles.detailRow}>
+            <Route size={14} color={colors.primary} />
+            <AppText style={styles.detailText}>
+              Road Access: {agriculture.road_access}
+            </AppText>
+          </View>
+        )}
+        {!!waterSource && (
+          <View style={styles.detailRow}>
+            <Route size={14} color={colors.primary} />
+            <AppText style={styles.detailText}>
+              Water Source: {waterSource}
+            </AppText>
+          </View>
+        )}
+        <View style={styles.bottomRow}>
+          <View style={styles.priceBlock}>
+            <AppText style={styles.price}>
+              {agriculture.total_amount != null
+                ? formatCompactIndianCurrency(agriculture.total_amount)
+                : priceLabel}
+            </AppText>
+            <AppText style={styles.rate}>
+              {rateValue != null
+                ? `${formatCompactIndianCurrency(rateValue)} / ${areaUnit}`
+                : "Rate unavailable"}
+            </AppText>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View Sheti details"
+            onPress={() => onPress(plot.id)}
+            style={styles.viewButton}
+          >
+            <AppText style={styles.viewButtonText}>View Details</AppText>
+            <ArrowRight size={15} color={colors.background} />
+          </Pressable>
+        </View>
       </View>
     );
   }
@@ -161,16 +245,12 @@ export const PropertyListCard = memo(function PropertyListCard({
         hitSlop={8}
       >
         {saved ? (
-          <HeartIcon
-            size={20}
-            color={colors.primary}
-            fill={colors.primary}
-          />
+          <HeartIcon size={20} color={colors.primary} fill={colors.primary} />
         ) : (
           <Heart size={20} color={colors.primary} />
         )}
       </Pressable>
-      <AppText style={styles.dimensions} >
+      <AppText style={styles.dimensions}>
         {dimensions} {area}
       </AppText>
       <View style={styles.addressRow}>
@@ -213,8 +293,9 @@ export function PropertyList({
   onPressPlot,
   headerHeight,
   footer,
-  emptyTitle = 'No properties found.',
+  emptyTitle = "No properties found.",
   emptyMessage,
+  loading = false,
 }: {
   plots: readonly Plot[];
   onPressPlot: (id: string) => void;
@@ -222,6 +303,7 @@ export function PropertyList({
   footer?: ReactElement;
   emptyTitle?: string;
   emptyMessage?: string;
+  loading?: boolean;
 }) {
   const renderItem = useCallback(
     ({ item }: { item: Plot }) => (
@@ -243,9 +325,13 @@ export function PropertyList({
       windowSize={5}
       updateCellsBatchingPeriod={40}
       removeClippedSubviews
- 
       ListFooterComponent={footer}
-      ListEmptyComponent={<View style={styles.emptyState}><AppText variant="title">{emptyTitle}</AppText>{emptyMessage ? <AppText muted>{emptyMessage}</AppText> : null}</View>}
+      ListEmptyComponent={loading ? <View /> : (
+        <View style={styles.emptyState}>
+          <AppText variant="title">{emptyTitle}</AppText>
+          {emptyMessage ? <AppText muted>{emptyMessage}</AppText> : null}
+        </View>
+      )}
     />
   );
 }
@@ -257,7 +343,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   emptyState: {
-    alignItems: 'center',
+    alignItems: "center",
     gap: spacing.xs,
     paddingHorizontal: spacing.lg,
   },
@@ -290,7 +376,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     flexShrink: 1,
   },
-  dimensions: { color: "golden", fontSize: 14, fontWeight: "700" },
+  dimensions: { color: "golden", fontSize: 14, fontWeight: "700" , },
   price: { color: colors.primary, fontWeight: "800", fontSize: 15 },
   addressRow: {
     flexDirection: "row",
@@ -298,7 +384,6 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     padding: 0,
     borderRadius: radius.sm,
-    
   },
   detailRow: {
     flexDirection: "row",

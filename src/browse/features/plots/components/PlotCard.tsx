@@ -1,4 +1,3 @@
-
 import { memo } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -8,11 +7,11 @@ import { colors, spacing } from "@/src/browse/theme";
 import type { Plot } from "@/src/browse/features/map/types";
 import { getDisplayPropertyStatus } from "../../../../services/propertyStatus";
 
-import { formatCompactIndianCurrency, formatPriceInLakhsCrores } from "../../../../utils/priceFormatter";
 import {
-  formatPlotArea,
-  formatRatePerSqft,
-} from "../utils/formatters";
+  formatCompactIndianCurrency,
+  formatPriceInLakhsCrores,
+} from "../../../../utils/priceFormatter";
+import { formatPlotArea, formatRatePerSqft } from "../utils/formatters";
 
 type PlotWithDimensions = Plot & {
   width?: number | null;
@@ -22,25 +21,17 @@ type PlotWithDimensions = Plot & {
 type PlotCardProps = {
   plot: PlotWithDimensions;
   onPress: () => void;
+  onPressDetails?: () => void;
+  mapVariant?: boolean;
   maxCardHeight?: number;
 };
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
-function Feature({
-  icon,
-  label,
-}: {
-  icon: IconName;
-  label: string;
-}) {
+function Feature({ icon, label }: { icon: IconName; label: string }) {
   return (
     <View style={styles.feature}>
-      <MaterialCommunityIcons
-        name={icon}
-        size={14}
-        color={colors.muted}
-      />
+      <MaterialCommunityIcons name={icon} size={14} color={colors.muted} />
       <AppText style={styles.featureText} numberOfLines={1}>
         {label}
       </AppText>
@@ -55,22 +46,30 @@ function displayPrice(value: number): string {
 export const PlotCard = memo(function PlotCard({
   plot,
   onPress,
+  onPressDetails,
+  mapVariant = false,
   maxCardHeight,
 }: PlotCardProps) {
   const basePrice = plot.areaSqft * plot.ratePerSqft;
-  const agriculture = plot.propertyType === 'agriculturalLand';
-  const storedArea = (plot as PlotWithDimensions & { total_area?: number; area_unit?: string; rate_per_unit?: number });
+  const agriculture = plot.propertyType === "agriculturalLand";
+  const storedArea = plot as PlotWithDimensions & {
+    total_area?: number;
+    area_unit?: string;
+    rate_per_unit?: number;
+  };
   const agricultureRecord = plot as PlotWithDimensions & {
     title?: string;
     discount_percent?: number | string | null;
     total_amount?: number | string | null;
   };
-  const areaLabel = agriculture && storedArea.total_area != null
-    ? `${storedArea.total_area.toLocaleString('en-IN')} ${storedArea.area_unit || 'acre'}`
-    : formatPlotArea(plot.areaSqft);
-  const rateLabel = agriculture && storedArea.rate_per_unit != null
-    ? `${formatCompactIndianCurrency(storedArea.rate_per_unit)} / ${storedArea.area_unit || 'acre'}`
-    : formatRatePerSqft(plot.ratePerSqft);
+  const areaLabel =
+    agriculture && storedArea.total_area != null
+      ? `${storedArea.total_area.toLocaleString("en-IN")} ${storedArea.area_unit || "acre"}`
+      : formatPlotArea(plot.areaSqft);
+  const rateLabel =
+    agriculture && storedArea.rate_per_unit != null
+      ? `${formatCompactIndianCurrency(storedArea.rate_per_unit)} / ${storedArea.area_unit || "acre"}`
+      : formatRatePerSqft(plot.ratePerSqft);
 
   const finalPrice = plot.finalAmount ?? basePrice;
 
@@ -81,26 +80,23 @@ export const PlotCard = memo(function PlotCard({
     finalPrice >= 0 &&
     finalPrice < basePrice;
 
-  const savings = hasDiscount
-    ? basePrice - finalPrice
-    : 0;
+  const savings = hasDiscount ? basePrice - finalPrice : 0;
 
   const discountPercent = hasDiscount
     ? Math.round((savings / basePrice) * 100)
     : 0;
 
   const dimensions =
-    plot.width != null &&
-    plot.length != null
+    plot.width != null && plot.length != null
       ? `${plot.width} × ${plot.length} ft`
       : null;
 
-  const road = plot.roadWidths?.[0];
+  const road = plot.facing_details || plot.road_details || plot.roadWidths?.[0];
+  const roadDisplay = road != null && mapVariant && !/\bft\b/i.test(String(road))
+    ? `${road} ft`
+    : road;
 
-  const location =
-    plot.locality ||
-    plot.address ||
-    "Location not provided";
+  const location = plot.locality || plot.address || "Location not provided";
 
   return (
     <Pressable
@@ -109,158 +105,180 @@ export const PlotCard = memo(function PlotCard({
       onPress={onPress}
       style={[
         styles.card,
-        maxCardHeight != null
-          ? { maxHeight: maxCardHeight }
-          : undefined,
+        maxCardHeight != null ? { maxHeight: maxCardHeight } : undefined,
       ]}
     >
-      {plot.photoUri && <Image source={{ uri: plot.photoUri }} style={styles.image} accessibilityLabel="Property image" />}
+      {plot.photoUri && (
+        <Image
+          source={{ uri: plot.photoUri }}
+          style={styles.image}
+          accessibilityLabel="Property image"
+        />
+      )}
       {/* Top drag indicator */}
-  
-
-     
 
       {/* Main two-column layout */}
       {agriculture ? (
         <View style={styles.infoRow}>
           <View style={styles.sizeColumn}>
-          <AppText style={styles.verification}>{displayStatusText(plot)}</AppText>
-          <AppText style={styles.dimensions} numberOfLines={1} adjustsFontSizeToFit>
-            {agricultureRecord.title || "Agricultural property"}
-          </AppText>
-          <AppText style={styles.area} numberOfLines={1} adjustsFontSizeToFit>
-            {areaLabel}
-          </AppText>
+            <AppText style={styles.verification}>
+              {displayStatusText(plot)}
+            </AppText>
+            <AppText
+              style={styles.dimensions}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {agricultureRecord.title || "Agricultural property"}
+            </AppText>
+            <AppText style={styles.area} numberOfLines={1} adjustsFontSizeToFit>
+              {areaLabel}
+            </AppText>
           </View>
           <View style={styles.priceColumn}>
-            <AppText style={styles.rate} numberOfLines={1} adjustsFontSizeToFit>{rateLabel}</AppText>
+            <AppText style={styles.rate} numberOfLines={1} adjustsFontSizeToFit>
+              {rateLabel}
+            </AppText>
             <View style={styles.discountBadge}>
-              <MaterialCommunityIcons name="tag-outline" size={12} color="#101010" />
+              <MaterialCommunityIcons
+                name="tag-outline"
+                size={12}
+                color="#101010"
+              />
               <AppText style={styles.discountText}>
-                {agricultureRecord.discount_percent != null ? `${agricultureRecord.discount_percent}% OFF` : "DISCOUNT N/A"}
+                {agricultureRecord.discount_percent != null
+                  ? `${agricultureRecord.discount_percent}% OFF`
+                  : "DISCOUNT N/A"}
               </AppText>
             </View>
             <AppText style={styles.finalLabel}>FINAL TOTAL AMOUNT</AppText>
-            <AppText style={styles.finalPrice} numberOfLines={1} adjustsFontSizeToFit>
-              {agricultureRecord.total_amount != null ? formatCompactIndianCurrency(agricultureRecord.total_amount) : "Price unavailable"}
+            <AppText
+              style={styles.finalPrice}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {agricultureRecord.total_amount != null
+                ? formatCompactIndianCurrency(agricultureRecord.total_amount)
+                : "Price unavailable"}
             </AppText>
           </View>
         </View>
       ) : (
-      <View style={styles.infoRow}>
+        <View style={styles.infoRow}>
+          {/* LEFT: PLOT SIZE */}
+          <View style={styles.sizeColumn}>
+            {/* Location */}
+            <View style={styles.location}>
+              <MaterialCommunityIcons
+                name="map-marker-outline"
+                size={16}
+                color={colors.muted}
+              />
 
-        {/* LEFT: PLOT SIZE */}
-        <View style={styles.sizeColumn}>
-
-             {/* Location */}
-      <View style={styles.location}>
-        <MaterialCommunityIcons
-          name="map-marker-outline"
-          size={16}
-          color={colors.muted}
-        />
-
-        <AppText
-          style={styles.locationText}
-          numberOfLines={1}
-        >
-          {location}
-        </AppText>
-      </View>
-
-
-          <AppText
-            style={styles.dimensions}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {dimensions ?? "Not specified"}
+              <AppText style={styles.locationText} numberOfLines={1}>
+                {mapVariant ? `Address: ${location}` : location}
+              </AppText>
+            </View>
 
             <AppText
-              style={styles.area}
+              style={styles.dimensions}
               numberOfLines={1}
               adjustsFontSizeToFit
-            > {" "}
-              ( {areaLabel} )
+            >
+              {mapVariant && dimensions
+                ? dimensions.replace(' × ', ' ft × ').replace(' ft ft', ' ft')
+                : dimensions ?? "Not specified"}
+
+              <AppText
+                style={styles.area}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {" "}
+                ( {areaLabel} )
+              </AppText>
             </AppText>
-          </AppText>
 
-          
+            <View style={styles.features}>
+              {plot.primaryFacing && (
+                <Feature
+                  icon="compass-outline"
+                  label={mapVariant
+                    ? `${plot.primaryFacing} Facing`
+                    : `${plot.primaryFacing} facing`}
+                />
+              )}
 
-          <View style={styles.features}>
-            {plot.primaryFacing && (
-              <Feature
-                icon="compass-outline"
-                label={`${plot.primaryFacing} facing`}
-              />
+              {road != null && (
+                <Feature
+                  icon="road-variant"
+                  label={mapVariant ? `Road Size: ${roadDisplay}` : `${road} road`}
+                />
+              )}
+            </View>
+          </View>
+
+          {/* RIGHT: PRICE */}
+          <View style={styles.priceColumn}>
+            <AppText style={styles.rate} numberOfLines={1} adjustsFontSizeToFit>
+              {rateLabel}
+            </AppText>
+
+            {hasDiscount && (
+              <>
+                <AppText style={styles.original}>
+                  {displayPrice(basePrice)}
+                </AppText>
+
+                <View style={styles.discountBadge}>
+                  <MaterialCommunityIcons
+                    name="tag-outline"
+                    size={12}
+                    color="#101010"
+                  />
+
+                  <AppText style={styles.discountText}>
+                    {discountPercent}% OFF
+                  </AppText>
+                </View>
+              </>
             )}
 
-            {road != null && (
-              <Feature
-                icon="road-variant"
-                label={`${road} road`}
-              />
+            <AppText style={styles.finalLabel}>ASKING PRICE</AppText>
+
+            <AppText
+              style={styles.finalPrice}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {displayPrice(finalPrice)}
+            </AppText>
+
+            {hasDiscount && (
+              <AppText style={styles.savings}>
+                Save {displayPrice(savings)}
+              </AppText>
             )}
           </View>
         </View>
-
-        {/* RIGHT: PRICE */}
-        <View style={styles.priceColumn}>
-          <AppText
-            style={styles.rate}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {rateLabel}
-          </AppText>
-
-          {hasDiscount && (
-            <>
-              <AppText style={styles.original}>
-                {displayPrice(basePrice)}
-              </AppText>
-
-              <View style={styles.discountBadge}>
-                <MaterialCommunityIcons
-                  name="tag-outline"
-                  size={12}
-                  color="#101010"
-                />
-
-                <AppText style={styles.discountText}>
-                  {discountPercent}% OFF
-                </AppText>
-              </View>
-            </>
-          )}
-
-          <AppText style={styles.finalLabel}>
-            ASKING PRICE
-          </AppText>
-
-          <AppText
-            style={styles.finalPrice}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {displayPrice(finalPrice)}
-          </AppText>
-
-          {hasDiscount && (
-            <AppText style={styles.savings}>
-              Save {displayPrice(savings)}
-            </AppText>
-          )}
-        </View>
-      </View>
       )}
 
       {/* Bottom action */}
       <View style={styles.divider} />
 
-      <View style={styles.footer}>
+      <Pressable
+        disabled={!onPressDetails}
+        onPress={onPressDetails}
+        style={styles.footer}
+        accessibilityRole={onPressDetails ? "button" : undefined}
+        accessibilityLabel={onPressDetails ? "View Property Details" : undefined}
+      >
         <AppText style={styles.footerText}>
-          {agriculture ? 'VIEW SHETI DETAILS' : 'VIEW PLOT DETAILS'}
+          {onPressDetails
+            ? "VIEW PROPERTY DETAILS"
+            : agriculture
+              ? "VIEW SHETI DETAILS"
+              : "VIEW PLOT DETAILS"}
         </AppText>
 
         <MaterialCommunityIcons
@@ -268,21 +286,23 @@ export const PlotCard = memo(function PlotCard({
           size={18}
           color={colors.primary}
         />
-      </View>
+      </Pressable>
     </Pressable>
   );
 });
 
 function displayStatusText(plot: Plot) {
   const displayStatus = getDisplayPropertyStatus({
-    source_table: plot.propertyType === 'agriculturalLand' ? 'agricultural_properties' : 'properties',
+    source_table:
+      plot.propertyType === "agriculturalLand"
+        ? "agricultural_properties"
+        : "properties",
     verification_status: plot.verificationStatus,
     listing_status: plot.listing_status,
     status: plot.status,
   });
-  return displayStatus.replaceAll('_', ' ').toUpperCase();
+  return displayStatus.replaceAll("_", " ").toUpperCase();
 }
-
 
 const styles = StyleSheet.create({
   card: {
@@ -293,8 +313,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     overflow: "hidden",
   },
-  image: { width: "100%", height: 96, borderRadius: 12, marginBottom: 8, backgroundColor: colors.surface },
-  verification: { color: colors.primary, fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
+  image: {
+    width: "100%",
+    height: 96,
+    borderRadius: 12,
+    marginBottom: 8,
+    backgroundColor: colors.surface,
+  },
+  verification: {
+    color: colors.primary,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
 
   location: {
     flexDirection: "row",

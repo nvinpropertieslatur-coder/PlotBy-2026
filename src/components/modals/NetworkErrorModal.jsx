@@ -7,6 +7,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import BaseModal from './BaseModal';
+import { Ionicons } from '@expo/vector-icons';
 
 /**
  * Network Error / Connection Lost Popup
@@ -21,6 +22,7 @@ export default function NetworkErrorModal({
   message = 'Check your connection and try again.',
   cancelLabel = 'Cancel',
   retryLabel = 'Retry',
+  iconName = 'wifi-outline',
 }) {
   return (
     <BaseModal visible={visible} onClose={onCancel} dismissible={!loading}>
@@ -31,6 +33,7 @@ export default function NetworkErrorModal({
         <View style={styles.content}>
           {/* Header Row: Title + "Offline" Badge */}
           <View style={styles.headerRow}>
+            <Ionicons name={iconName} size={22} color="#B0B0B0" />
             <Text style={styles.title}>{title}</Text>
             <View style={styles.offlineBadge}>
               <Text style={styles.offlineText}>Offline</Text>

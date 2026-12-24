@@ -7,8 +7,9 @@ import { tileProvider, tileProviderSetupMessage } from '../tileProvider';
 import { MapErrorState } from './MapErrorState';
 import { MapEmptyState } from './MapEmptyState';
 
-export function PropertyMap({ city, selectedPlotId, cameraPlot, hideEmptyState = false, onSelectPlot, plots = [], tileUrl = tileProvider?.urlTemplate, attribution = tileProvider?.attribution, mapPadding }: {
+export function PropertyMap({ city, selectedPlotId, cameraPlot, fitRequest: _fitRequest = 0, hideEmptyState = false, onSelectPlot, plots = [], tileUrl = tileProvider?.urlTemplate, attribution = tileProvider?.attribution, mapPadding }: {
   city: MaharashtraCity; selectedPlotId?: string; cameraPlot?: Plot | null; hideEmptyState?: boolean; onSelectPlot: (id: string) => void;
+  fitRequest?: number;
   plots?: readonly Plot[]; tileUrl?: string; attribution?: string;
   mapPadding?: { top: number; bottom: number; left: number; right: number };
 }) {

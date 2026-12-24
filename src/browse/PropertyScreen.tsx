@@ -3,7 +3,7 @@ import { useNavigation, useRoute,  } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/types';
 import { Modal, Pressable, StyleSheet, View , Text} from 'react-native';
-import { Layers, List, Map as MapIcon, RefreshCw, SlidersHorizontal } from 'lucide-react-native';
+import { Layers, List, Map as MapIcon, RefreshCw, SlidersHorizontal, X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CitySelector } from '@/src/browse/features/location/components/CitySelector';
 import type { MaharashtraCity } from '@/src/browse/features/location/types';
@@ -14,9 +14,10 @@ import { AppBottomSheet, AppText } from '@/src/browse/components/ui';
 import { PropertyLoadingIndicator } from '@/src/browse/components/ui/PropertyLoadingIndicator';
 import { NetworkErrorModal } from '@/src/components/modals';
 import { isNetworkError } from '@/src/utils/networkUtils';
-import { PlotCarousel } from '@/src/browse/features/plots/components/PlotCarousel';
+import { PlotCard } from '@/src/browse/features/plots/components/PlotCard';
 import { PropertyList } from '@/src/browse/features/plots/components/PropertyList';
 import { useCityPlots } from '@/src/browse/features/plots/hooks';
+import { isPubliclyEligibleProperty } from '@/src/services/propertyService';
 import { resetSelectionForPlots } from '@/src/browse/features/plots/selection';
 import { colors, spacing } from '@/src/browse/theme';
 import SearchBarV1 from '@/src/components/SearchBarV1';
@@ -179,6 +180,23 @@ function isVerifiedAvailablePlot(plot: any) {
   );
 }
 
+function isEligibleMapRecord(record: any, agriculture: boolean) {
+  // Marker rows are validated by the marker service before reaching Map View.
+  // Missing eligibility metadata is still rejected as a safety measure.
+  const hasEligibilityMetadata = [
+    record?.verificationStatus,
+    record?.verification_status,
+    record?.status,
+    record?.listing_status,
+  ].some((value) => value !== undefined && value !== null);
+
+  if (!hasEligibilityMetadata) return false;
+  if (agriculture) {
+    return isPubliclyEligibleProperty(record, 'agricultural_properties');
+  }
+  return isVerifiedAvailablePlot(record);
+}
+
 function sortPlots(plots: readonly any[], sort: string) {
   const next = [...plots];
 
@@ -231,8 +249,10 @@ export default function PropertyScreen() {
   const route = useRoute();
 
   const [city, setCity] = useState<MaharashtraCity>();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+  const [listSearchQuery, setListSearchQuery] = useState('');
+  const [mapSearchQuery, setMapSearchQuery] = useState('');
+  const [debouncedListSearchQuery, setDebouncedListSearchQuery] = useState('');
+  const [debouncedMapSearchQuery, setDebouncedMapSearchQuery] = useState('');
   const [category, setCategory] = useState<'plots' | 'agriculture'>('plots');
 
   const [agricultureFilters, setAgricultureFilters] =
@@ -245,10 +265,13 @@ export default function PropertyScreen() {
   const agricultureSelected = category === 'agriculture';
 
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 300);
+    const timer = setTimeout(() => setDebouncedListSearchQuery(listSearchQuery.trim()), 300);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
-
+  }, [listSearchQuery]);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedMapSearchQuery(mapSearchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [mapSearchQuery]);
   const [selectedPlotId, setSelectedPlotId] = useState<string>();
 
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -258,9 +281,13 @@ export default function PropertyScreen() {
   const [showMapStyles, setShowMapStyles] = useState(false);
 
   const [viewMode, setViewMode] = useState<PropertyViewMode>('list');
+  const activeSearchQuery = viewMode === 'map' ? debouncedMapSearchQuery : debouncedListSearchQuery;
+  const activeSearchInput = viewMode === 'map' ? mapSearchQuery : listSearchQuery;
+  const setActiveSearchInput = viewMode === 'map' ? setMapSearchQuery : setListSearchQuery;
 
   const [currentPage, setCurrentPage] = useState(1);
   const [mapVisibleCount, setMapVisibleCount] = useState(PAGE_SIZE);
+  const [mapFitRequest, setMapFitRequest] = useState(0);
   const [loadingMoreMarkers, setLoadingMoreMarkers] = useState(false);
 
   const detailRequests = useRef(new Map<string, Promise<any>>());
@@ -278,8 +305,8 @@ export default function PropertyScreen() {
   )?.filters;
 
   const filters = useMemo(
-    () => ({ ...EMPTY_FILTERS, ...appliedPlotFilters, query: debouncedSearchQuery }),
-    [appliedPlotFilters, debouncedSearchQuery]
+    () => ({ ...EMPTY_FILTERS, ...appliedPlotFilters, query: activeSearchQuery }),
+    [activeSearchQuery, appliedPlotFilters]
   );
 
   const locationAwarePlotFilters = useMemo(
@@ -288,8 +315,8 @@ export default function PropertyScreen() {
   );
 
   const locationAwareAgricultureFilters = useMemo(
-    () => ({ ...agricultureFilters, city: activeCity.name, query: debouncedSearchQuery }),
-    [activeCity.name, agricultureFilters, debouncedSearchQuery]
+    () => ({ ...agricultureFilters, city: activeCity.name, query: activeSearchQuery }),
+    [activeCity.name, agricultureFilters, activeSearchQuery]
   );
 
   const filterKey = JSON.stringify([
@@ -365,7 +392,7 @@ export default function PropertyScreen() {
     return agricultureRecords
       .filter((record) =>
         matchesAgriculture(record, locationAwareAgricultureFilters) &&
-        matchesSearchText(record, debouncedSearchQuery)
+        matchesSearchText(record, activeSearchQuery)
       )
       .map((record) =>
         propertyToPlot(record, { allowMissingCoordinates: true })
@@ -378,6 +405,7 @@ export default function PropertyScreen() {
     allPlots,
     locationAwarePlotFilters,
     locationAwareAgricultureFilters,
+    activeSearchQuery,
     filters.sort,
   ]);
 
@@ -462,6 +490,7 @@ export default function PropertyScreen() {
       (serverMeta.markers[
         agricultureSelected ? 'agriculture' : 'plots'
       ] || [])
+        .filter((marker) => isEligibleMapRecord(marker, agricultureSelected))
         .map((marker) =>
           propertyToPlot(marker, { allowMissingCoordinates: true })
         )
@@ -486,8 +515,10 @@ export default function PropertyScreen() {
     () =>
       serverMode || markerReady
         ? validMapPlots
-        : validMapPlots.slice(0, mapVisibleCount),
-    [mapVisibleCount, markerReady, serverMode, validMapPlots]
+        : validMapPlots
+            .filter((plot) => isEligibleMapRecord(plot, agricultureSelected))
+            .slice(0, mapVisibleCount),
+    [agricultureSelected, mapVisibleCount, markerReady, serverMode, validMapPlots]
   );
 
   const hasMore = serverMode
@@ -496,8 +527,7 @@ export default function PropertyScreen() {
       ? false
       : mapVisibleCount < validMapPlots.length;
 
-  const bottomPadding =
-    agricultureSelected && !mapPlots.length ? 0 : carouselHeight;
+  const bottomPadding = 0;
 
   const mapPadding = useMemo(
     () => ({
@@ -568,12 +598,15 @@ export default function PropertyScreen() {
     [agricultureSelected, matchingPlots, navigation]
   );
 
-  const resolvedSelection = resetSelectionForPlots(
-    visiblePlots,
-    selectedPlotId
-  );
+  const resolvedSelection = viewMode === 'map'
+    ? selectedPlotId
+    : resetSelectionForPlots(visiblePlots, selectedPlotId);
 
   const selectPlot = (id: string) => {
+    if (id === selectedPlotId) {
+      setSelectedPlotId(undefined);
+      return;
+    }
     setSelectedPlotId(id);
 
     if (agricultureSelected) {
@@ -607,6 +640,27 @@ export default function PropertyScreen() {
       navigation.setParams({ filters: EMPTY_FILTERS } as never);
     }
   };
+
+  const refreshHome = useCallback(() => {
+    setSelectedPlotId(undefined);
+    setAgricultureCameraPlot(null);
+    setMapFitRequest((request) => request + 1);
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (viewMode !== 'map') return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setSelectedPlotId(undefined);
+      setAgricultureCameraPlot(null);
+      setMapFitRequest((request) => request + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [debouncedMapSearchQuery, viewMode]);
 
   const changePage = (page: number) => {
     setCurrentPage(page);
@@ -659,6 +713,7 @@ export default function PropertyScreen() {
             city={activeCity}
             plots={mapPlots}
             selectedPlotId={resolvedSelection}
+            fitRequest={mapFitRequest}
             cameraPlot={
               agricultureSelected ? agricultureCameraPlot : undefined
             }
@@ -676,11 +731,24 @@ export default function PropertyScreen() {
               onPressPlot={openPlot}
               headerHeight={headerHeight}
               footer={pagination}
+              loading={loading}
               emptyTitle={filters.query ? 'No Results Found' : 'No properties found.'}
               emptyMessage={filters.query ? "We couldn't find any properties matching your search. Try another location or property name." : undefined}
             />
           </View>
         )}
+
+        {viewMode === 'map' &&
+          !loading &&
+          !error &&
+          activeSearchQuery.length > 0 &&
+          mapPlots.length === 0 && (
+            <View pointerEvents="none" style={styles.mapSearchEmpty}>
+              <AppText style={styles.mapSearchEmptyText}>
+                No verified properties found
+              </AppText>
+            </View>
+          )}
 
         <View
           pointerEvents="box-none"
@@ -702,7 +770,7 @@ export default function PropertyScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Refresh properties"
-                onPress={refresh}
+                onPress={refreshHome}
                 style={styles.filter}
               >
                 <RefreshCw size={19} color={colors.primary} />
@@ -721,16 +789,15 @@ export default function PropertyScreen() {
               </Pressable>
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Search properties"
-              onPress={() => (navigation as any).navigate('SearchPage')}
-              style={styles.searchWrapper}
-            >
-              <View pointerEvents="none">
-                <SearchBarV1 value="" onChangeText={() => {}} onFilterPress={() => {}} placeholder="Search properties or location..." showFilter={false} />
-              </View>
-            </Pressable>
+            <View style={styles.searchWrapper}>
+              <SearchBarV1
+                value={activeSearchInput}
+                onChangeText={setActiveSearchInput}
+                onFilterPress={() => {}}
+                placeholder="Search properties or location..."
+                showFilter={false}
+              />
+            </View>
           </View>
 
           <View style={styles.categories}>
@@ -776,30 +843,25 @@ export default function PropertyScreen() {
           </Pressable>
         )}
 
-        {(!agricultureSelected || mapPlots.length > 0) && (
-          <View
-            pointerEvents={viewMode === 'map' ? 'auto' : 'none'}
-            style={[
-              styles.carousel,
-              viewMode === 'list' && styles.hiddenMap,
-            ]}
-            onLayout={(event) =>
-              setCarouselHeight(event.nativeEvent.layout.height)
-            }
-          >
-            <PlotCarousel
-              plots={mapPlots}
-              selectedPlotId={resolvedSelection}
-              onSelectPlot={selectPlot}
-              onPressPlot={openPlot}
-              hasMore={!serverMode && hasMore}
-              loadingMore={loadingMoreMarkers}
-              onLoadMore={loadMoreMarkers}
+        {viewMode === 'map' && selectedPlotId && mapPlots.some(plot => plot.id === selectedPlotId) && (
+          <View style={styles.selectedMapStack}>
+            <Pressable
+              onPress={() => setViewMode('list')}
+              style={styles.viewToggleInStack}
+            >
+              <List size={18} color={colors.primary} />
+              <AppText>List view</AppText>
+            </Pressable>
+            <PlotCard
+              plot={mapPlots.find(plot => plot.id === selectedPlotId)!}
+              onPress={() => undefined}
+              onPressDetails={() => void openPlot(selectedPlotId)}
+              mapVariant
             />
           </View>
         )}
 
-        <Pressable
+        {!selectedPlotId && <Pressable
           onPress={() =>
             setViewMode((current) =>
               current === 'map' ? 'list' : 'map'
@@ -811,7 +873,7 @@ export default function PropertyScreen() {
               bottom:
                 viewMode === 'map' &&
                 (!agricultureSelected || mapPlots.length > 0)
-                  ? carouselHeight + spacing.md
+                  ? spacing.xl
                   : spacing.xl,
             },
           ]}
@@ -825,7 +887,7 @@ export default function PropertyScreen() {
           <AppText>
             {viewMode === 'map' ? 'List view' : 'Map view'}
           </AppText>
-        </Pressable>
+        </Pressable>}
 
         {agricultureSelected &&
           !loading &&
@@ -867,6 +929,7 @@ export default function PropertyScreen() {
             pointerEvents="none"
             style={[
               styles.loadingOverlay,
+              agricultureSelected && viewMode === 'list' && styles.agricultureListLoadingOverlay,
               {
                 top: headerHeight + 72,
                 bottom:
@@ -995,6 +1058,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  agricultureListLoadingOverlay: {
+    backgroundColor: 'transparent',
+  },
   viewToggle: {
     position: 'absolute',
     right: spacing.lg,
@@ -1013,8 +1079,8 @@ const styles = StyleSheet.create({
     top: 0,
     paddingTop:0,
     marginTop:0,
-    left: spacing.lg,
-    right: spacing.lg,
+    left: 0,
+    right: 0,
     gap: 15,
   },
   agricultureEmpty: {
@@ -1038,7 +1104,7 @@ const styles = StyleSheet.create({
   results: {
     backgroundColor: colors.background,
     borderRadius: 12,
-    paddingHorizontal: 9,
+    paddingHorizontal: 0,
     paddingVertical: 5,
   },
   header: {
@@ -1053,7 +1119,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 42,
     minWidth: 90,
-    marginTop: 5
+    marginTop: 3
   },
   locationSelector: {
     flex: 1,
@@ -1062,11 +1128,25 @@ const styles = StyleSheet.create({
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 0,
+    paddingBottom:9,
+    padding:5
   },
   searchWrapper: {
     flex: 1,
     minWidth: 0,
+    paddingBottom: spacing.sm,
+    paddingHorizontal: 5,
+  },
+  mapSearchEmpty: {
+    position: 'absolute',
+    top: 180,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  mapSearchEmptyText: {
+    color: colors.muted,
   },
   filter: {
     position: 'relative',
@@ -1112,6 +1192,38 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: spacing.xs,
   },
+  selectedMapStack: {
+    position: 'absolute',
+    left: 0,
+    right: spacing.md,
+    bottom: spacing.lg,
+    zIndex: 5,
+    gap: spacing.md,
+  },
+  viewToggleInStack: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    minHeight: 44,
+    borderRadius: 24,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  closeMapCard: {
+    position: 'absolute',
+    right: spacing.sm,
+    top: spacing.sm,
+    zIndex: 8,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
   empty: {
     position: 'absolute',
     alignSelf: 'center',
@@ -1121,6 +1233,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     alignItems: 'center',
     borderRadius: 18,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,

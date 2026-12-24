@@ -130,7 +130,13 @@ const [checkScale] = useState(
           return;
         }
         if (error) throw error;
-        const metadata = user.user_metadata;
+        const { data: storedProfile, error: profileError } = await supabase
+          .from('profiles')
+          .select('id,full_name,phone,email,address,avatar_url')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (profileError) throw profileError;
+        const metadata = { ...user.user_metadata, ...(storedProfile || {}) };
         setUserId(user.id);
         setName(metadata.full_name || '');
         setDob(normalizeBirthDate(metadata.dob));
@@ -241,8 +247,51 @@ const [checkScale] = useState(
           Object.keys(profileWithPhoto).some(field => data.user.user_metadata?.[field] !== profileWithPhoto[field])) {
         throw new Error('Supabase did not confirm all profile changes. Please try again.');
       }
-      setName(profile.full_name);
-      setAddress(profile.address);
+      // Confirm persistence from Supabase after the write. The profile screen
+      // uses Auth user_metadata because this project has no profile table.
+      const { data: confirmed, error: confirmationError } = await supabase.auth.getUser();
+      if (confirmationError || confirmed?.user?.id !== userId) {
+        throw confirmationError || new Error('Supabase did not return the saved profile.');
+      }
+      const confirmedMetadata = confirmed.user.user_metadata || {};
+      if (Object.keys(profileWithPhoto).some(field => confirmedMetadata[field] !== profileWithPhoto[field])) {
+        throw new Error('Supabase did not confirm the saved profile after reloading it.');
+      }
+
+      const profileRow = {
+        id: userId,
+        full_name: profile.full_name,
+        phone: confirmed.user.phone || null,
+        email: confirmed.user.email || null,
+        address: profile.address,
+        avatar_url: confirmedMetadata.avatar_url || null,
+      };
+      const { error: profileWriteError } = await supabase
+        .from('profiles')
+        .upsert(profileRow, { onConflict: 'id' });
+      if (profileWriteError) throw profileWriteError;
+      const { data: savedProfile, error: profileReadError } = await supabase
+        .from('profiles')
+        .select('id,full_name,phone,email,address,avatar_url')
+        .eq('id', userId)
+        .single();
+      if (
+        profileReadError ||
+        savedProfile?.id !== userId ||
+        savedProfile?.full_name !== profileRow.full_name ||
+        savedProfile?.address !== profileRow.address ||
+        savedProfile?.avatar_url !== profileRow.avatar_url
+      ) {
+        throw profileReadError || new Error('Supabase did not confirm the saved profile row.');
+      }
+      const persistedProfile = { ...confirmedMetadata, ...savedProfile };
+      setName(persistedProfile.full_name || '');
+      setDob(normalizeBirthDate(confirmedMetadata.dob));
+      setAddress(persistedProfile.address || '');
+      setCity(persistedProfile.city || '');
+      setRegion(persistedProfile.region || '');
+      setPostalCode(persistedProfile.postal_code || '');
+      setPhoto(persistedProfile.avatar_url || null);
     } catch (error) {
       if (error?.name === 'AuthSessionMissingError') {
         setLoadError('Your session ended. Sign in to save your profile.');

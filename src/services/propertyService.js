@@ -175,7 +175,31 @@ export async function getPropertyMarkers({ agriculture = false, filters = {}, so
   const args = agriculture ? { p_filters: filters } : { p_filters: filters, p_sort: sort };
   const { data, error } = await supabase.rpc(functionName, args);
   if (error) throwDatabaseError(error, agriculture ? AGRICULTURE_TABLE : REGULAR_TABLE);
-  return normalizeRpcMarkers(data, agriculture ? AGRICULTURE_TABLE : REGULAR_TABLE);
+  const table = agriculture ? AGRICULTURE_TABLE : REGULAR_TABLE;
+  const markers = normalizeRpcMarkers(data, table);
+  if (!markers.length) return markers;
+
+  // Marker RPCs intentionally return lightweight rows. Validate every returned
+  // marker ID against the table's real eligibility columns before exposing it
+  // to Map View. This prevents missing or stale status metadata from rendering
+  // an unverified marker while avoiding a full-table download.
+  const { data: eligibilityRows, error: eligibilityError } = await supabase
+    .from(table)
+    // Hydrate only the marker IDs, rather than downloading the whole table.
+    // This preserves the lightweight marker RPC while supplying the card with
+    // the same fields used by the normal property mapping path.
+    .select('*')
+    .in('id', markers.map(marker => marker.id));
+  if (eligibilityError) throwDatabaseError(eligibilityError, table);
+
+  const eligibleById = new Map(
+    (eligibilityRows || [])
+      .map(row => [String(row.id), row])
+      .filter(([, row]) => isPubliclyEligibleProperty(row, table)),
+  );
+  return markers
+    .filter(marker => eligibleById.has(String(marker.id)))
+    .map(marker => ({ ...marker, ...eligibleById.get(String(marker.id)) }));
 }
 
 export async function getPropertyWorkspace() {

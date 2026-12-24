@@ -18,7 +18,6 @@ export default function PropertyAddedModal({
   property = {},
   mode = 'authenticated',
   isEditing = false,
-  onViewListing,
   onGoToProperties,
   onClose,
 }) {
@@ -104,20 +103,6 @@ export default function PropertyAddedModal({
 
         {/* Actions */}
         <View style={styles.actionsContainer}>
-          {!!onViewListing && (
-            <Pressable
-              style={({ pressed }) => [
-                styles.primaryButton,
-                pressed && styles.buttonPressed,
-              ]}
-              onPress={onViewListing}
-              accessibilityRole="button"
-              accessibilityLabel="View listing"
-            >
-              <Text style={styles.primaryButtonText}>View listing</Text>
-            </Pressable>
-          )}
-
           {!!onGoToProperties && (
             <Pressable
               style={({ pressed }) => [
