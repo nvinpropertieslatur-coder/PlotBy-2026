@@ -96,7 +96,7 @@ const createMapHtml = (location, hasSelection) => `
 
   <script>
 
-    const map = L.map("map").setView(
+    const map = L.map("map", { tapHold: true }).setView(
       [${location.latitude}, ${location.longitude}],
       ${location.zoom || 14}
     );
@@ -134,29 +134,23 @@ const createMapHtml = (location, hasSelection) => `
     let marker = ${hasSelection ? `L.marker(
       [${location.latitude}, ${location.longitude}],
       {
-        draggable: true
+        keyboard: false
       }
     ).addTo(map)` : 'null'};
 
-    function attachMarkerEvents(m) {
-      m.on("dragend", function (event) {
-        const position = event.target.getLatLng();
-        sendLocation(position.lat, position.lng);
-      });
-    }
-
-    if (marker) {
-      attachMarkerEvents(marker);
-    }
-
     // --------------------------------------------------
-    // MAP CLICK
+    // MAP LONG PRESS
     // --------------------------------------------------
 
-    map.on("click", function (event) {
+    let lastLocationLongPressAt = 0;
+    map.on("contextmenu", function (event) {
+      const now = Date.now();
+      if (now - lastLocationLongPressAt < 450) return;
+      lastLocationLongPressAt = now;
+      if (event.originalEvent) event.originalEvent.preventDefault();
+
       if (!marker) {
-        marker = L.marker(event.latlng, { draggable: true }).addTo(map);
-        attachMarkerEvents(marker);
+        marker = L.marker(event.latlng, { keyboard: false }).addTo(map);
       } else {
         marker.setLatLng(event.latlng);
       }
@@ -202,6 +196,15 @@ export default function SelectLocationOnMap({
 
   const [mapKey, setMapKey] = useState(0);
   const [hasDraftSelection, setHasDraftSelection] = useState(!!selectedLocation);
+  const [mapInitialLocation, setMapInitialLocation] = useState(selectedLocation || DEFAULT_LOCATION);
+  const [mapHasInitialSelection, setMapHasInitialSelection] = useState(!!selectedLocation);
+  const mapSource = useMemo(() => ({ html: createMapHtml(mapInitialLocation, mapHasInitialSelection) }), [mapInitialLocation, mapHasInitialSelection]);
+
+  const resetMapView = (location, hasSelection) => {
+    setMapInitialLocation(location);
+    setMapHasInitialSelection(hasSelection);
+    setMapKey(value => value + 1);
+  };
   const suggestions = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     if (!query) return [];
@@ -242,6 +245,7 @@ export default function SelectLocationOnMap({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDraftLocation(selectedLocation || DEFAULT_LOCATION);
       setHasDraftSelection(!!selectedLocation);
+      resetMapView(selectedLocation || DEFAULT_LOCATION, !!selectedLocation);
       setVisible(true);
     }
   }, [isOpen, selectedLocation]);
@@ -299,7 +303,13 @@ export default function SelectLocationOnMap({
           pincode: draftLocation.pincode || "",
         });
         setHasDraftSelection(true);
-        setMapKey(value => value + 1);
+        resetMapView({
+          latitude: knownCity.latitude,
+          longitude: knownCity.longitude,
+          address: `${knownCity.name}, ${knownCity.state}`,
+          city: knownCity.name,
+          pincode: draftLocation.pincode || "",
+        }, true);
         return;
       }
       if (Platform.OS === "android") {
@@ -318,7 +328,7 @@ export default function SelectLocationOnMap({
       }
       setDraftLocation({ latitude: result.latitude, longitude: result.longitude, address, city: "", pincode: "" });
       setHasDraftSelection(true);
-      setMapKey((value) => value + 1);
+      resetMapView({ latitude: result.latitude, longitude: result.longitude, address, city: "", pincode: "" }, true);
     } catch {
       setSearchMessage("Could not find that address. Try a nearby town or landmark.");
     } finally {
@@ -337,7 +347,13 @@ export default function SelectLocationOnMap({
     setSearchText(city.name);
     setSearchMessage("");
     setHasDraftSelection(true);
-    setMapKey(value => value + 1);
+    resetMapView({
+      latitude: city.latitude,
+      longitude: city.longitude,
+      address: `${city.name}, ${city.state}`,
+      city: city.name,
+      pincode: draftLocation.pincode || "",
+    }, true);
   };
 
   const selectSearchSuggestion = (result) => {
@@ -352,7 +368,12 @@ export default function SelectLocationOnMap({
     setSearchSuggestions([]);
     setSearchMessage("");
     setHasDraftSelection(true);
-    setMapKey(value => value + 1);
+    resetMapView({
+      latitude: result.latitude,
+      longitude: result.longitude,
+      address: result.label,
+      zoom: 17,
+    }, true);
   };
 
   // --------------------------------------------------
@@ -394,8 +415,7 @@ export default function SelectLocationOnMap({
       }));
       setHasDraftSelection(true);
 
-      // Reload WebView so marker moves
-      setMapKey((value) => value + 1);
+      resetMapView({ ...draftLocation, ...newLocation }, true);
 
     } catch (error) {
 
@@ -487,13 +507,12 @@ export default function SelectLocationOnMap({
   // --------------------------------------------------
 
   const openMap = () => {
-
-    setDraftLocation(
-      selectedLocation || DEFAULT_LOCATION
-    );
+    const location = selectedLocation || DEFAULT_LOCATION;
+    setDraftLocation(location);
     setSearchText(selectedLocation?.address || "");
     setSearchMessage("");
     setHasDraftSelection(!!selectedLocation);
+    resetMapView(location, !!selectedLocation);
 
     setVisible(true);
 
@@ -629,9 +648,7 @@ export default function SelectLocationOnMap({
           <WebView
             key={mapKey}
 
-            source={{
-              html: createMapHtml(draftLocation, hasDraftSelection),
-            }}
+            source={mapSource}
 
             style={styles.map}
 

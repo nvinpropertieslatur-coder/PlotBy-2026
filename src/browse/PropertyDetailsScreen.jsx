@@ -65,7 +65,6 @@ export default function PropertyDetailsScreen({ route, navigation }) {
         agriculture_details: incomingPlot.agriculture_details,
         social_media_link: incomingPlot.social_media_link,
         maha_rera_registered: incomingPlot.maha_rera_registered,
-        maha_rera_registration_number: incomingPlot.maha_rera_registration_number,
         na_layout: incomingPlot.na_layout,
         sanctioned_under: incomingPlot.sanctioned_under,
         qr_code_number: incomingPlot.qr_code_number,
@@ -253,7 +252,6 @@ export default function PropertyDetailsScreen({ route, navigation }) {
               <Detail label="RERA registered" value={record.maha_rera_registered == null ? null : record.maha_rera_registered ? 'Yes' : 'No'} />
               <Detail label="NA Layout" value={record.na_layout} />
               <Detail label="Sanctioned under" value={record.sanctioned_under} />
-              <Detail label="MahaRERA registration number" value={record.maha_rera_registration_number} />
               <Detail label="Agent / owner" value={record.contact_name || record.agent_full_name} />
               <Detail label="Contact" value={record.contact_number || record.agent_contact_number} />
               {record.description && <AppText style={styles.description}>{record.description}</AppText>}

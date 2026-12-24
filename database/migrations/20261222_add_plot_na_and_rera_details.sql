@@ -1,6 +1,8 @@
--- Optional Plot-only details collected on the first Add Property page.
--- Existing records remain unchanged because all columns are nullable.
+-- Optional Plot details collected by Add Property.
+-- The registration-number field is not used by the app or submission payload.
+-- Existing records remain unchanged because these columns are nullable.
 alter table public.properties
   add column if not exists na_layout text,
-  add column if not exists sanctioned_under text,
-  add column if not exists maha_rera_registration_number text;
+  add column if not exists sanctioned_under text;
+
+notify pgrst, 'reload schema';

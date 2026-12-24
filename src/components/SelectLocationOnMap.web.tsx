@@ -15,7 +15,7 @@ export default function SelectLocationOnMap({ selectedLocation, onConfirm, butto
   const [center, setCenter] = useState<Coordinate>(selectedLocation ?? defaultCenter);
   const markers = useMemo(() => draft ? [{ id: 'location', ...draft, label: 'Selected location' }] : [], [draft]);
   const confirm = () => {
-    if (!draft) { setMessage('Click the map to select a location.'); return; }
+    if (!draft) { setMessage('Long-press the map to select a location.'); return; }
     onConfirm({ ...draft, isConfirmed: true }); setVisible(false);
   };
   const searchAddress = async () => {
@@ -59,9 +59,9 @@ export default function SelectLocationOnMap({ selectedLocation, onConfirm, butto
         </View>
         {!!message && <Text style={{ color: '#FFB84D', marginHorizontal: 18, marginBottom: 8, fontSize: 12 }}>{message}</Text>}
         <View style={{ flex: 1 }}>
-          {tileProvider ? <LeafletMap {...center} zoom={15} markers={markers} selectedId="location" tileUrl={tileProvider.urlTemplate} attribution={tileProvider.attribution} onPick={(latitude, longitude) => { setDraft({ latitude, longitude }); setMessage(''); }} /> : <Text style={{ color: '#FF6666', padding: 20 }}>{tileProviderSetupMessage}</Text>}
+          {tileProvider ? <LeafletMap {...center} zoom={15} markers={markers} selectedId="location" tileUrl={tileProvider.urlTemplate} attribution={tileProvider.attribution} onLongPressPick={(latitude, longitude) => { setDraft({ latitude, longitude }); setMessage(''); }} /> : <Text style={{ color: '#FF6666', padding: 20 }}>{tileProviderSetupMessage}</Text>}
         </View>
-        <View style={{ padding: 20, gap: 12, backgroundColor: '#121212', borderTopWidth: 1, borderTopColor: '#303030' }}><Text style={{ color: '#B0B0B0' }}>{draft ? `${draft.latitude.toFixed(6)}, ${draft.longitude.toFixed(6)}` : 'Click the map to choose a location.'}</Text><Pressable onPress={confirm} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: '#7CFF00', borderRadius: 14 }}><Text style={{ color: '#000000', fontWeight: '700' }}>Confirm location</Text></Pressable></View>
+        <View style={{ padding: 20, gap: 12, backgroundColor: '#121212', borderTopWidth: 1, borderTopColor: '#303030' }}><Text style={{ color: '#B0B0B0' }}>{draft ? `${draft.latitude.toFixed(6)}, ${draft.longitude.toFixed(6)}` : 'Long-press the map to choose a location.'}</Text><Pressable onPress={confirm} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: '#7CFF00', borderRadius: 14 }}><Text style={{ color: '#000000', fontWeight: '700' }}>Confirm location</Text></Pressable></View>
       </View>
     </Modal>
   </>;

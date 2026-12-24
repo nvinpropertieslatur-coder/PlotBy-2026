@@ -56,6 +56,9 @@ function throwDatabaseError(error, table) {
   if (error?.code === '42501') throw new Error(`Supabase denied access to ${table}. Apply the shared authenticated RLS policies and sign in again.`);
   if (error?.code === 'PGRST204') {
     const schemaMessage = [error.message, error.details, error.hint].filter(Boolean).join(' ');
+    if (/contact_role|na_layout|sanctioned_under/i.test(schemaMessage)) {
+      throw new Error(`${error.message}. Run database/migrations/20261223_add_property_submission_fields.sql in Supabase SQL Editor, then retry.`);
+    }
     if (/facing_details|road_details|fir_extension/i.test(schemaMessage)) {
       throw new Error(`${error.message}. Run database/migrations/20261218_add_plot_facing_road_fir_details.sql in Supabase SQL Editor, then retry.`);
     }

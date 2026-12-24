@@ -736,18 +736,6 @@ export default function PropertyDetailsStep({
         />
       </View>
 
-      <Text style={styles.label}>MahaRERA Registered</Text>
-      <View style={styles.inputWithIcon}>
-        <Ionicons name="card-outline" size={20} color="#8CFF32" />
-        <TextInput
-          style={styles.iconInput}
-          placeholder="Enter MahaRERA registration number"
-          placeholderTextColor="#666"
-          value={data.mahaReraRegistrationNumber || ""}
-          onChangeText={(text) => update("mahaReraRegistrationNumber", text)}
-        />
-      </View>
-
       <Text style={styles.label}>Facing*</Text>
 
       {(data.facing || []).map((item, index) => (

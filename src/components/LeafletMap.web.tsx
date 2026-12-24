@@ -14,23 +14,34 @@ type Props = {
   bottomInset?: number;
   onSelect?: (id: string) => void;
   onPick?: (latitude: number, longitude: number) => void;
+  onLongPressPick?: (latitude: number, longitude: number) => void;
 };
 
 /** Browser-only raster map. Native screens never import Leaflet or its CSS. */
-export function LeafletMap({ latitude, longitude, zoom = 12, markers, selectedId, tileUrl, attribution, bottomInset = 0, onSelect, onPick }: Props) {
+export function LeafletMap({ latitude, longitude, zoom = 12, markers, selectedId, tileUrl, attribution, bottomInset = 0, onSelect, onPick, onLongPressPick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
-  const callbacks = useRef({ onSelect, onPick });
+  const callbacks = useRef({ onSelect, onPick, onLongPressPick });
   const [tileError, setTileError] = useState(false);
   const [loading, setLoading] = useState(true);
-  useEffect(() => { callbacks.current = { onSelect, onPick }; }, [onSelect, onPick]);
+  useEffect(() => { callbacks.current = { onSelect, onPick, onLongPressPick }; }, [onSelect, onPick, onLongPressPick]);
 
   useEffect(() => {
     if (!container.current) return;
-    const instance = L.map(container.current, { zoomControl: false, attributionControl: false }).setView([0, 0], 2);
+    const instance = L.map(container.current, { zoomControl: false, attributionControl: false, tapHold: true }).setView([0, 0], 2);
     map.current = instance;
     L.control.zoom({ position: 'bottomright' }).addTo(instance);
     instance.on('click', (event: L.LeafletMouseEvent) => callbacks.current.onPick?.(event.latlng.lat, event.latlng.lng));
+    let lastLongPressAt = 0;
+    instance.on('contextmenu', (event: L.LeafletMouseEvent) => {
+      const callback = callbacks.current.onLongPressPick;
+      if (!callback) return;
+      const now = Date.now();
+      if (now - lastLongPressAt < 450) return;
+      lastLongPressAt = now;
+      L.DomEvent.preventDefault(event.originalEvent);
+      callback(event.latlng.lat, event.latlng.lng);
+    });
     const observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
     observer.observe(container.current);
     return () => { observer.disconnect(); instance.remove(); map.current = null; };

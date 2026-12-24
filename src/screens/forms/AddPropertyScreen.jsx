@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-import { View, Text, TouchableOpacity, StatusBar } from "react-native";
+import { View, Text, TouchableOpacity, StatusBar, Platform } from "react-native";
 import { Alert } from "../../components/modals/themedAlert";
 
 import {
@@ -111,7 +111,6 @@ export default function AddPropertyScreen() {
       socialMediaLink: "",
       naLayout: "",
       sanctionedUnder: "",
-      mahaReraRegistrationNumber: "",
 
       // For other property types
       bhk: "",
@@ -202,8 +201,6 @@ export default function AddPropertyScreen() {
             socialMediaLink: editingProperty.social_media_link || "",
             naLayout: editingProperty.na_layout || "",
             sanctionedUnder: editingProperty.sanctioned_under || "",
-            mahaReraRegistrationNumber:
-              editingProperty.maha_rera_registration_number || "",
             bhk: "",
             simpleFacing: "",
             facing: ["East", "West", "North", "South"].map((direction) => {
@@ -615,8 +612,6 @@ export default function AddPropertyScreen() {
         social_media_link: property.socialMediaLink || null,
         na_layout: property.naLayout || null,
         sanctioned_under: property.sanctionedUnder || null,
-        maha_rera_registration_number:
-          property.mahaReraRegistrationNumber || null,
         address: location.address || null,
         city: location.city || null,
         pincode: location.pincode || null,
